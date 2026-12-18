@@ -11,10 +11,18 @@ Rainmeter desktop widget for Windows. A collapsed pill that opens (ActionTimer a
   - `ask.ps1 -Mode ask|explain`: Ollama `/api/generate`. Ask reads `Q` from `data/ask.ini` (written by the InputText plugin's `!WriteKeyValue`, UTF-16) and writes `data/answer.txt`. Explain uses `n1_title` from state.txt and writes `data/explain.txt`.
   - `cover.ps1`: accent colour from the album cover path in `data/cover.ini`, writes `data/accent.txt` (`dark=r,g,b` / `light=r,g,b`).
   - `glass.ps1 -Enabled -CenterX -Top -ScreenW -ScreenH -Width -Height`: for `GlassBlur=2`, crops the wallpaper area behind the widget (760×720, centred, from the top), blurs it, writes `data/glass_<time>.png` + `data/glass.txt` (`file=`, `sig=`). Skips the work when the sig (wallpaper, mtime, style, screen, position, size) is unchanged. Started by `MeasureGlassRun` (from `MeasureGlassMode` on refresh, and after every `MeasureAgent` run).
-- `@Resources/data/`: generated files only.
+- `@Resources/data/`: generated files only (git-ignored).
+
+## Git
+
+- Repo: https://github.com/Givemeboga/Gl1tchDash (**private**: Variables.inc has the user's city and coordinates; replace them before making it public). Branch `main`, created 2026-12-18.
+- `.gitattributes`: `* -text` (no line-ending conversion); Dash.ini and Variables.inc use `working-tree-encoding=UTF-16LE-BOM eol=crlf`, so git stores them as UTF-8 text (readable diffs) and checks them out as UTF-16 LE with BOM. A fresh clone was verified byte-identical for all files.
+- Keep line endings clean when editing the UTF-16 files: write CRLF only. Stray `CR CR LF` (91 lines, from a generator) and a lone LF were cleaned up before the first push.
+- Commits: author Givemeboga, no AI attribution (user rule). Commit or push only when the user asks.
 
 ## Rules and gotchas
 
+- Not a git repo before 2026-12-18; now it is (see Git).
 - `.ps1` files must be **UTF-8 with BOM** and work on Windows PowerShell 5.1. Without the BOM, 5.1 reads `°`, `ç`, `·`, `–` as ANSI and state.txt fills with mojibake (`18Â°`, `BarÃ§a`). Some editors drop the BOM on save, so check after editing.
 - `$home` is a reserved variable in PowerShell; don't use it.
 - Edit Dash.ini and Variables.inc so they stay UTF-16 LE. After any change, the user right-clicks the widget > Refresh skin.
