@@ -113,6 +113,8 @@ The scripts use Windows PowerShell 5.1, which comes with Windows. Rainmeter runs
 | Glass background out of place | It updates on refresh. After changing the wallpaper or moving the widget, right-click > **Refresh skin**. A slideshow or Spotlight wallpaper may show an older picture. |
 | Panel goes off the screen edge | Move the pill towards the top centre: the panel grows to both sides of it. |
 
-## Credits
+## License
 
-Fonts: [Geist and Geist Mono](https://vercel.com/font) by Vercel, under the SIL Open Font License (`@Resources\Fonts\OFL-LICENSE.txt`). Data: Open-Meteo, The Hacker News, ESPN, GitHub.
+[MIT](LICENSE): use, change and share it freely; keep the copyright notice.
+
+The bundled fonts are not covered by the MIT license: [Geist and Geist Mono](https://vercel.com/font) by Vercel are under the SIL Open Font License (`@Resources\Fonts\OFL-LICENSE.txt`). Data comes from Open-Meteo, The Hacker News, ESPN and GitHub, under their own terms.
