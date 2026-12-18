@@ -1,0 +1,15 @@
+# Keep every file byte-for-byte as it is on disk (no line-ending conversion).
+* -text
+
+# Rainmeter reads these as UTF-16 LE with BOM. Store them as UTF-8 in git so diffs are readable,
+# and write them back as UTF-16 LE with BOM and CRLF on checkout.
+Dash/Dash.ini text eol=crlf working-tree-encoding=UTF-16LE-BOM
+@Resources/Variables.inc text eol=crlf working-tree-encoding=UTF-16LE-BOM
+
+# Readable diffs for the other text files
+*.ps1 diff
+*.md diff
+*.txt diff
+
+*.png binary
+*.ttf binary

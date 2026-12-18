@@ -1,0 +1,292 @@
+﻿# Gl1tchDash data agent
+# Fetches weather, security news, Barca's next match, GitHub contributions and
+# Ada's morning line, then writes everything to data\state.txt for Rainmeter.
+# Works on Windows PowerShell 5.1 (built into Windows) and PowerShell 7.
+
+param(
+    [string]$DataDir = (Join-Path $PSScriptRoot '..\data'),
+    [double]$Lat = 41.3874,
+    [double]$Lon = 2.1686,
+    [string]$City = 'Barcelona',
+    [string]$GitHubUser = 'Givemeboga',
+    [int]$TeamId = 83,
+    [string]$Model = 'llama3.1:8b',
+    [string]$OllamaUrl = 'http://localhost:11434'
+)
+
+$ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+$UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Gl1tchDash/2.0'
+$Inv = [Globalization.CultureInfo]::InvariantCulture
+if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
+# Rainmeter's !WriteKeyValue can't create a file, so the files it writes to must exist first.
+foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"))) {
+    $iniPath = Join-Path $DataDir $ini[0]
+    if (-not (Test-Path $iniPath)) { [IO.File]::WriteAllText($iniPath, $ini[1], (New-Object Text.UnicodeEncoding $false, $true)) }
+}
+
+function Get-Json([string]$Url) {
+    return Invoke-RestMethod -Uri $Url -Headers @{ 'User-Agent' = $UA } -TimeoutSec 20
+}
+function Clean([string]$s) {
+    if ($null -eq $s) { return '' }
+    return (($s -replace '[\r\n\t]+', ' ') -replace '\s{2,}', ' ').Trim()
+}
+function Write-Utf8([string]$Path, [string]$Text) {
+    $tmp = "$Path.tmp"
+    [IO.File]::WriteAllText($tmp, $Text, (New-Object Text.UTF8Encoding $false))
+    Move-Item -Path $tmp -Destination $Path -Force
+}
+function Age([datetime]$When) {
+    $d = (Get-Date) - $When
+    if ($d.TotalMinutes -lt 60) { return ('{0}m' -f [math]::Max(1, [int]$d.TotalMinutes)) }
+    if ($d.TotalHours -lt 24) { return ('{0}h' -f [int][math]::Floor($d.TotalHours)) }
+    return ('{0}d' -f [int][math]::Floor($d.TotalDays))
+}
+
+# Previous values are kept when a source fails, so the widget never goes blank.
+$state = [ordered]@{
+    updated = ''; temp = '--'; cond = 'Weather unavailable'; hilo = ''; icon = 'cloudy'
+    morning = ''
+    m_title = 'No upcoming match found'; m_when = ''; m_comp = ''; m_opp = '?'
+    m_f1 = '-'; m_f2 = '-'; m_f3 = '-'; m_f4 = '-'; m_f5 = '-'; m_last = ''
+    n1_title = 'Security news unavailable'; n1_link = 'https://thehackernews.com'; n1_meta = ''; n1_tag = ''
+    n2_title = ''; n2_link = 'https://thehackernews.com'; n2_meta = ''
+    gh_file = ''
+}
+$statePath = Join-Path $DataDir 'state.txt'
+if (Test-Path $statePath) {
+    foreach ($line in [IO.File]::ReadAllLines($statePath)) {
+        $i = $line.IndexOf('=')
+        if ($i -gt 0) {
+            $k = $line.Substring(0, $i)
+            if ($state.Contains($k)) { $state[$k] = $line.Substring($i + 1) }
+        }
+    }
+}
+
+# ---------------------------------------------------------------- weather
+try {
+    $u = 'https://api.open-meteo.com/v1/forecast?latitude={0}&longitude={1}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1' -f `
+        $Lat.ToString($Inv), $Lon.ToString($Inv)
+    $w = Get-Json $u
+    $code = [int]$w.current.weather_code
+    $day = [int]$w.current.is_day
+    $cond = 'Cloudy'; $icon = 'cloudy'
+    if ($code -eq 0) { if ($day) { $cond = 'Sunny'; $icon = 'sunny' } else { $cond = 'Clear night'; $icon = 'night' } }
+    elseif ($code -le 2) { $cond = 'Partly cloudy'; if ($day) { $icon = 'cloudy' } else { $icon = 'night' } }
+    elseif ($code -eq 3) { $cond = 'Cloudy' }
+    elseif ($code -in 45, 48) { $cond = 'Fog'; $icon = 'fog' }
+    elseif ($code -ge 51 -and $code -le 57) { $cond = 'Drizzle'; $icon = 'rain' }
+    elseif (($code -ge 61 -and $code -le 67) -or ($code -ge 80 -and $code -le 82)) { $cond = 'Rain'; $icon = 'rain' }
+    elseif (($code -ge 71 -and $code -le 77) -or $code -in 85, 86) { $cond = 'Snow'; $icon = 'snow' }
+    elseif ($code -ge 95) { $cond = 'Thunderstorm'; $icon = 'storm' }
+    $state.temp = '{0}°' -f [math]::Round([double]$w.current.temperature_2m)
+    $state.cond = $cond
+    $state.icon = $icon
+    $state.hilo = 'H {0}° L {1}°' -f [math]::Round([double]$w.daily.temperature_2m_max[0]), [math]::Round([double]$w.daily.temperature_2m_min[0])
+} catch { }
+
+# ---------------------------------------------------------------- security news
+try {
+    $resp = Invoke-WebRequest -Uri 'https://feeds.feedburner.com/TheHackersNews' -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 20
+    [xml]$rss = $resp.Content
+    $items = @($rss.rss.channel.item)
+    $critRx = '(?i)critical|zero-day|0-day|actively exploited|\bRCE\b|remote code execution|wormable'
+    for ($n = 0; $n -lt 2 -and $n -lt $items.Count; $n++) {
+        $it = $items[$n]
+        $title = Clean ([string]$it.title)
+        $age = ''
+        try { $age = ' · ' + (Age ([datetime]::Parse([string]$it.pubDate, $Inv))) } catch {}
+        $p = "n$($n + 1)_"
+        $state[$p + 'title'] = $title
+        $state[$p + 'link'] = Clean ([string]$it.link)
+        $state[$p + 'meta'] = 'The Hacker News' + $age
+        if ($n -eq 0) {
+            if ($title -match '(?i)actively exploited|zero-day|0-day') { $state.n1_tag = 'Exploited' }
+            elseif ($title -match $critRx) { $state.n1_tag = 'Critical' }
+            else { $state.n1_tag = '' }
+        }
+    }
+} catch { }
+
+# ---------------------------------------------------------------- Barca: next match + form
+function Get-Side($ev) {
+    $c = @($ev.competitions)[0]
+    $me = $null; $opp = $null
+    foreach ($t in @($c.competitors)) {
+        if ([string]$t.team.id -eq [string]$TeamId) { $me = $t } else { $opp = $t }
+    }
+    return @{ c = $c; me = $me; opp = $opp }
+}
+function Score($competitor) {
+    $s = $competitor.score
+    if ($null -eq $s) { return $null }
+    if ($s -is [string] -or $s -is [int] -or $s -is [double]) { return [int]$s }
+    if ($null -ne $s.value) { return [int]$s.value }
+    if ($null -ne $s.displayValue) { return [int]$s.displayValue }
+    return $null
+}
+function Short-Name([string]$n) {
+    if ($n -eq 'Barcelona') { return 'Barça' }
+    return $n
+}
+function Comp-Name([string]$n) {
+    if ($n -match '(?i)champions') { return 'Champions League' }
+    if ($n -match '(?i)copa') { return 'Copa del Rey' }
+    if ($n -match '(?i)super') { return 'Supercopa' }
+    if ($n -match '(?i)laliga|la liga|primera') { return 'La Liga' }
+    return $n
+}
+$leagues = 'esp.1', 'uefa.champions', 'esp.copa_del_rey', 'esp.super_cup'
+$future = @(); $past = @()
+foreach ($lg in $leagues) {
+    $base = "https://site.api.espn.com/apis/site/v2/sports/soccer/$lg/teams/$TeamId/schedule"
+    try { $future += @((Get-Json "$base`?fixture=true").events) } catch {}
+    try { $past += @((Get-Json $base).events) } catch {}
+}
+try {
+    $now = (Get-Date).ToUniversalTime()
+    $next = $future | Where-Object { $_ -and $_.date -and ([datetime]::Parse($_.date, $Inv).ToUniversalTime() -gt $now.AddHours(-2)) } |
+        Sort-Object { [datetime]::Parse($_.date, $Inv) } | Select-Object -First 1
+    if ($next) {
+        $s = Get-Side $next
+        $kick = [datetime]::Parse($next.date, $Inv).ToLocalTime()
+        $isHome = ($s.me.homeAway -eq 'home')
+        $oppName = Clean ([string]$s.opp.team.displayName)
+        if ($isHome) { $state.m_title = 'Barça vs ' + $oppName } else { $state.m_title = $oppName + ' vs Barça' }
+        $state.m_opp = Clean ([string]$s.opp.team.abbreviation)
+        $left = $kick - (Get-Date)
+        if ($left.TotalMinutes -le 0) { $rel = 'live' }
+        elseif ($left.TotalHours -lt 24) { $rel = 'in {0}h {1}m' -f [int][math]::Floor($left.TotalHours), $left.Minutes }
+        else { $rel = 'in {0}d {1}h' -f [int][math]::Floor($left.TotalDays), $left.Hours }
+        $state.m_when = $kick.ToString('ddd d MMM · h:mm tt', $Inv) + ' · ' + $rel
+        $venue = Clean ([string]$s.c.venue.fullName)
+        $venue = $venue -replace '^Spotify ', ''
+        $comp = Comp-Name ([string]$next.league.name)
+        if ($venue) { $state.m_comp = "$comp · $venue" } else { $state.m_comp = $comp }
+    }
+    $done = $past | Where-Object {
+        $_ -and $_.date -and ([datetime]::Parse($_.date, $Inv).ToUniversalTime() -lt $now) -and
+        ($null -ne (Score (Get-Side $_).me))
+    } | Sort-Object { [datetime]::Parse($_.date, $Inv) } -Descending | Select-Object -First 5
+    $form = @()
+    foreach ($ev in $done) {
+        $s = Get-Side $ev
+        $a = Score $s.me; $b = Score $s.opp
+        if ($a -gt $b) { $form += 'W' } elseif ($a -lt $b) { $form += 'L' } else { $form += 'D' }
+    }
+    if ($form.Count -gt 0) {
+        [array]::Reverse($form)   # oldest -> newest, like the design
+        for ($k = 0; $k -lt 5; $k++) { if ($k -lt $form.Count) { $state["m_f$($k + 1)"] = $form[$k] } else { $state["m_f$($k + 1)"] = '-' } }
+        $last = Get-Side $done[0]
+        $lh = $last.c.competitors | Where-Object { $_.homeAway -eq 'home' } | Select-Object -First 1
+        $la = $last.c.competitors | Where-Object { $_.homeAway -eq 'away' } | Select-Object -First 1
+        $state.m_last = 'Last: {0} {1}–{2}' -f (Short-Name (Clean ([string]$last.opp.team.shortDisplayName))), (Score $lh), (Score $la)
+        if ($state.m_last -match 'Last:  ') { $state.m_last = 'Last: {0} {1}–{2}' -f (Clean ([string]$last.opp.team.displayName)), (Score $lh), (Score $la) }
+    }
+} catch { }
+
+# ---------------------------------------------------------------- GitHub contributions -> PNG
+try {
+    $html = (Invoke-WebRequest -Uri "https://github.com/users/$GitHubUser/contributions" -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 20).Content
+    $levels = @{}
+    foreach ($m in [regex]::Matches($html, '<td\b[^>]*\bdata-date="(\d{4}-\d{2}-\d{2})"[^>]*>')) {
+        $tag = $m.Value
+        $lv = [regex]::Match($tag, 'data-level="(\d)"')
+        if ($lv.Success) { $levels[$m.Groups[1].Value] = [int]$lv.Groups[1].Value }
+    }
+    if ($levels.Count -gt 0) {
+        $lastDay = [datetime]::ParseExact(($levels.Keys | Sort-Object | Select-Object -Last 1), 'yyyy-MM-dd', $Inv)
+        $weeks = 24
+        $start = $lastDay.AddDays( - [int]$lastDay.DayOfWeek).AddDays( - 7 * ($weeks - 1))
+        Add-Type -AssemblyName System.Drawing
+        $cell = 18; $gap = 6; $r = 4
+        $bmp = New-Object System.Drawing.Bitmap ($weeks * ($cell + $gap) - $gap), (7 * ($cell + $gap) - $gap)
+        $g = [System.Drawing.Graphics]::FromImage($bmp)
+        $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
+        $g.Clear([System.Drawing.Color]::Transparent)
+        $palette = @(
+            [System.Drawing.Color]::FromArgb(46, 128, 128, 128),
+            [System.Drawing.Color]::FromArgb(95, 46, 160, 67),
+            [System.Drawing.Color]::FromArgb(150, 46, 160, 67),
+            [System.Drawing.Color]::FromArgb(210, 46, 160, 67),
+            [System.Drawing.Color]::FromArgb(255, 57, 189, 82))
+        for ($c = 0; $c -lt $weeks; $c++) {
+            for ($d = 0; $d -lt 7; $d++) {
+                $day = $start.AddDays($c * 7 + $d)
+                if ($day -gt $lastDay) { continue }
+                $key = $day.ToString('yyyy-MM-dd', $Inv)
+                $lvl = 0; if ($levels.ContainsKey($key)) { $lvl = [math]::Min(4, $levels[$key]) }
+                $x = $c * ($cell + $gap); $y = $d * ($cell + $gap)
+                $path = New-Object System.Drawing.Drawing2D.GraphicsPath
+                $path.AddArc($x, $y, 2 * $r, 2 * $r, 180, 90)
+                $path.AddArc($x + $cell - 2 * $r, $y, 2 * $r, 2 * $r, 270, 90)
+                $path.AddArc($x + $cell - 2 * $r, $y + $cell - 2 * $r, 2 * $r, 2 * $r, 0, 90)
+                $path.AddArc($x, $y + $cell - 2 * $r, 2 * $r, 2 * $r, 90, 90)
+                $path.CloseFigure()
+                $brush = New-Object System.Drawing.SolidBrush $palette[$lvl]
+                $g.FillPath($brush, $path)
+                $brush.Dispose(); $path.Dispose()
+            }
+        }
+        $g.Dispose()
+        $name = 'gh_{0}.png' -f (Get-Date).ToString('yyyyMMddHHmmss', $Inv)
+        $bmp.Save((Join-Path $DataDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
+        $bmp.Dispose()
+        # Keep the previous image too: Rainmeter still shows it until it re-reads state.txt.
+        Get-ChildItem -Path $DataDir -Filter 'gh_*.png' | Where-Object { $_.Name -ne $name -and $_.Name -ne $state.gh_file } | Remove-Item -Force -ErrorAction SilentlyContinue
+        $state.gh_file = $name
+    }
+} catch { }
+
+# ---------------------------------------------------------------- Ada's line (once per part of the day)
+$now = Get-Date
+$part = if ($now.Hour -ge 5 -and $now.Hour -lt 12) { 'morning' } elseif ($now.Hour -ge 12 -and $now.Hour -lt 17) { 'afternoon' } elseif ($now.Hour -ge 17 -and $now.Hour -lt 22) { 'evening' } else { 'night' }
+$today = $now.ToString('yyyy-MM-dd', $Inv)
+$cacheKey = "$today $part|ollama2|"
+$cachePath = Join-Path $DataDir 'morning.txt'
+$cached = ''
+if (Test-Path $cachePath) { $cached = [IO.File]::ReadAllText($cachePath) }
+if ($cached.StartsWith($cacheKey)) {
+    $state.morning = $cached.Substring($cacheKey.Length)
+} else {
+    # Say when the match is in words, so the model doesn't have to work out "tomorrow" itself.
+    $matchWhen = ''
+    if ($state.m_when -match '^\w{3} (\d{1,2}) (\w{3}) · ([\d:]+ [AP]M)') {
+        try {
+            $md = [datetime]::ParseExact("$($Matches[1]) $($Matches[2]) $($now.Year)", 'd MMM yyyy', $Inv)
+            if ($md -lt $now.Date.AddDays(-30)) { $md = $md.AddYears(1) }
+            $days = ($md - $now.Date).Days
+            $dayWord = if ($days -eq 0) { 'today' } elseif ($days -eq 1) { 'tomorrow' } elseif ($days -lt 7) { 'on ' + $md.ToString('dddd', $Inv) } else { 'on ' + $md.ToString('dddd d MMMM', $Inv) }
+            $matchWhen = "$dayWord at $($Matches[3])"
+        } catch { }
+    }
+    $facts = @()
+    if ($state.cond) { $facts += "Weather in ${City} now: $($state.cond.ToLower()), $($state.temp) (today $($state.hilo -replace 'H ', 'high ' -replace 'L ', 'low '))." }
+    if ($state.m_title) { $facts += "Football: $($state.m_title)" + $(if ($matchWhen) { " $matchWhen" } else { " ($($state.m_when))" }) + $(if ($state.m_comp) { ", $($state.m_comp)." } else { '.' }) }
+    if ($state.n1_title) { $facts += "Top security headline: $($state.n1_title)" + $(if ($state.n1_tag) { " (rated $($state.n1_tag))." } else { '.' }) }
+    $system = 'You write the one-line status message at the top of a desktop dashboard. Rules: one sentence, 18 to 30 words, second person ("you"), present or future tense. ' +
+              'Use the concrete facts: the temperature and conditions, the match with its day and time, and what the security story is actually about in a few plain words (not "some news"). ' +
+              'Sound like a sharp friend, not a weather presenter. No greeting, no emoji, no quotes, no exclamation marks, no filler such as "stay on top of" or "to look forward to".'
+    $prompt = "It is $($now.ToString('dddd d MMMM', $Inv)), $part, $($now.ToString('h:mm tt', $Inv)).`n" + ($facts -join "`n") +
+              "`n`nExample of the style (different facts): Rain and 9° tonight, Arsenal play Chelsea on Sunday at 4:30 PM, and a Chrome zero-day is being exploited, so update your browser.`n`nWrite the line."
+    try {
+        $body = @{ model = $Model; system = $system; prompt = $prompt; stream = $false; options = @{ num_predict = 80; temperature = 0.5 } } | ConvertTo-Json -Depth 4
+        $res = Invoke-RestMethod -Method Post -Uri "$OllamaUrl/api/generate" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 150
+        $line = (Clean (([string]$res.response) -replace '\*+', '')).Trim('"', ' ')
+        if ($line) {
+            $state.morning = $line
+            Write-Utf8 $cachePath "$cacheKey$line"
+        }
+    } catch {
+        $when = if ($matchWhen) { $matchWhen } else { $state.m_when -replace '^.*· ', '' }
+        $state.morning = "$($state.cond), $($state.temp) in $City. $($state.m_title) $when." -replace '\s+\.', '.'
+    }
+}
+
+# ---------------------------------------------------------------- write
+$state.updated = (Get-Date).ToString('h:mm tt', $Inv)
+$sb = New-Object Text.StringBuilder
+foreach ($k in $state.Keys) { [void]$sb.Append($k).Append('=').Append((Clean ([string]$state[$k]))).Append("`r`n") }
+Write-Utf8 $statePath $sb.ToString()
