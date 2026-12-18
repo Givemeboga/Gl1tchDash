@@ -1,5 +1,7 @@
 ; =====================================================================
-;  Gl1tchDash settings - edit, save, then right-click the widget > Refresh skin
+;  Gl1tchDash default settings. Put your own values (City, Lat, Lon,
+;  GitHubUser, ...) in Local.inc next to this file: it overrides these
+;  and is not tracked by git. Then right-click the widget > Refresh skin.
 ; =====================================================================
 [Variables]
 ; ---- Weather location (find coordinates on open-meteo.com) ----
@@ -8,7 +10,7 @@ Lat=41.3874
 Lon=2.1686
 
 ; ---- GitHub username for the contribution graph ----
-GitHubUser=Givemeboga
+GitHubUser=octocat
 
 ; ---- Football team (ESPN team id; 83 = FC Barcelona) ----
 TeamId=83
@@ -18,7 +20,7 @@ OllamaModel=qwen3:8b
 OllamaUrl=http://localhost:11434
 
 ; ---- Theme: 0 = follow Windows (dark/light), 1 = dark, 2 = light, 3 = glass ----
-ThemeCode=1
+ThemeCode=3
 
 ; ---- Glass theme only: what shows behind the panel. 0 = plain translucent tint, 1 = Windows blur (FrostedGlass plugin; needs Windows "Transparency effects" working), 2 = blurred copy of your wallpaper (works without Windows transparency) ----
 GlassBlur=2

@@ -5,7 +5,8 @@ Rainmeter desktop widget for Windows. A collapsed pill that opens (ActionTimer a
 ## Layout
 
 - `Dash/Dash.ini`: the skin. **UTF-16 LE with BOM.** Uses DynamicVariables everywhere.
-- `@Resources/Variables.inc`: user settings (City/Lat/Lon, GitHubUser, TeamId, OllamaModel, OllamaUrl, ThemeCode 0=auto/1=dark/2=light/3=glass, AlbumAccent, AutoCollapse, RefreshSeconds). **UTF-16 LE with BOM.**
+- `@Resources/Local.inc`: the user's own settings (City/Lat/Lon/GitHubUser/ThemeCode), **git-ignored**, UTF-16 LE with BOM. Included after Variables.inc (`@Include2`), so it overrides it. "Edit settings" and the theme toggle's `!WriteKeyValue` use it; agent.ps1 creates it (header + `[Variables]`) if missing, because WriteKeyValue can't create files. Personal values must go here, never in tracked files.
+- `@Resources/Variables.inc`: default settings (neutral: Barcelona, octocat) (City/Lat/Lon, GitHubUser, TeamId, OllamaModel, OllamaUrl, ThemeCode 0=auto/1=dark/2=light/3=glass, AlbumAccent, AutoCollapse, RefreshSeconds). **UTF-16 LE with BOM.**
 - `@Resources/Scripts/*.ps1`: do all networking, because Rainmeter can't call web APIs well. Started by RunCommand measures in Dash.ini (`MeasureAgent`, `MeasureAskRun`, `MeasureExplainRun`, `MeasureCoverRun`); Dash.ini reads their output with WebParser `file://` measures.
   - `agent.ps1`: Open-Meteo, The Hacker News RSS, ESPN fixtures, GitHub contributions (draws `data/gh_<timestamp>.png`), status line (cached per part of day in `data/morning.txt`). Writes `data/state.txt` as key=value lines in a fixed order that must match the RegExp in `[MeasureState]`. Runs every `RefreshSeconds`.
   - `ask.ps1 -Mode ask|explain`: Ollama `/api/generate`. Ask reads `Q` from `data/ask.ini` (written by the InputText plugin's `!WriteKeyValue`, UTF-16) and writes `data/answer.txt`. Explain uses `n1_title` from state.txt and writes `data/explain.txt`.
@@ -16,10 +17,10 @@ Rainmeter desktop widget for Windows. A collapsed pill that opens (ActionTimer a
 
 ## Git
 
-- Repo: https://github.com/Givemeboga/Gl1tchDash (**private**: Variables.inc has the user's city and coordinates; replace them before making it public). Branch `main`, created 2026-12-18.
+- Repo: https://github.com/Givemeboga/Gl1tchDash (private; made safe to go public on 2026-12-19: personal values moved to the git-ignored Local.inc, and commits use the GitHub noreply address `128859601+Givemeboga@users.noreply.github.com`, never the user's Gmail). Branch `main`, created 2026-12-18.
 - `.gitattributes`: `* -text` (no line-ending conversion); Dash.ini and Variables.inc use `working-tree-encoding=UTF-16LE-BOM eol=crlf`, so git stores them as UTF-8 text (readable diffs) and checks them out as UTF-16 LE with BOM. A fresh clone was verified byte-identical for all files.
 - Keep line endings clean when editing the UTF-16 files: write CRLF only. Stray `CR CR LF` (91 lines, from a generator) and a lone LF were cleaned up before the first push.
-- Commits: author Givemeboga, no AI attribution (user rule). Commit or push only when the user asks.
+- Commits: `git -c user.name=Givemeboga -c user.email=128859601+Givemeboga@users.noreply.github.com commit` (the repo's local config sets this too), no AI attribution (user rule). Commit or push only when the user asks.
 
 ## Rules and gotchas
 

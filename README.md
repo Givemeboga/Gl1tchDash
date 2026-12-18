@@ -33,7 +33,15 @@ Without them the widget still works: the music section says "Nothing playing", g
 
 ## Settings
 
-Right-click the widget > **Edit settings** (opens `@Resources\Variables.inc`), save, then right-click > **Refresh skin**.
+Defaults live in `@Resources\Variables.inc`. Put your own values in `@Resources\Local.inc`: anything there overrides the defaults, and git ignores the file, so your location never ends up in the repo. Right-click the widget > **Edit settings** opens it; save, then right-click > **Refresh skin**. The file is created on first run if missing, for example:
+
+```ini
+[Variables]
+City=Paris
+Lat=48.8566
+Lon=2.3522
+GitHubUser=yourname
+```
 
 | Setting | Meaning |
 |---|---|
@@ -41,7 +49,7 @@ Right-click the widget > **Edit settings** (opens `@Resources\Variables.inc`), s
 | `GitHubUser` | Account for the contribution graph |
 | `TeamId` | ESPN team id (83 = FC Barcelona) |
 | `OllamaModel`, `OllamaUrl` | Which local model Ada uses |
-| `ThemeCode` | 0 follow Windows, 1 dark, 2 light, 3 glass. The half-circle button next to refresh (bottom right of the open panel) switches between glass and black and saves it here. |
+| `ThemeCode` | 0 follow Windows, 1 dark, 2 light, 3 glass. The half-circle button next to refresh (bottom right of the open panel) switches between glass and black and saves it in Local.inc. |
 | `GlassBlur` | Glass theme only: 0 plain translucent tint, 1 Windows blur (FrostedGlass), 2 blurred copy of your wallpaper |
 | `AlbumAccent` | 1 = accent colour follows the album cover |
 | `AutoCollapse`, `AutoCollapseMs` | Auto-close after the mouse leaves |

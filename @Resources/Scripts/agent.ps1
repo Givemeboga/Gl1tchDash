@@ -8,7 +8,7 @@ param(
     [double]$Lat = 41.3874,
     [double]$Lon = 2.1686,
     [string]$City = 'Barcelona',
-    [string]$GitHubUser = 'Givemeboga',
+    [string]$GitHubUser = 'octocat',
     [int]$TeamId = 83,
     [string]$Model = 'qwen3:8b',
     [string]$OllamaUrl = 'http://localhost:11434'
@@ -23,6 +23,13 @@ if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | O
 foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"))) {
     $iniPath = Join-Path $DataDir $ini[0]
     if (-not (Test-Path $iniPath)) { [IO.File]::WriteAllText($iniPath, $ini[1], (New-Object Text.UnicodeEncoding $false, $true)) }
+}
+# Local.inc holds the user's own settings (not tracked by git); the theme button writes to it.
+$localInc = Join-Path $DataDir '..\Local.inc'
+if (-not (Test-Path $localInc)) {
+    $txt = "; Gl1tchDash: your own settings, not tracked by git. Anything here overrides Variables.inc.`r`n" +
+           "; Example: City=Paris / Lat=48.8566 / Lon=2.3522 / GitHubUser=yourname. Save, then right-click > Refresh skin.`r`n[Variables]`r`n"
+    [IO.File]::WriteAllText($localInc, $txt, (New-Object Text.UnicodeEncoding $false, $true))
 }
 
 function Get-Json([string]$Url) {
