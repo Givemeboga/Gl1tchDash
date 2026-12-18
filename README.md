@@ -1,39 +1,59 @@
 # Gl1tchDash
 
-A minimal desktop widget for Windows (Rainmeter). It rests as a small pill showing the time, the weather and what's playing. Click it and it grows into a panel with:
+A desktop widget for Windows, built with [Rainmeter](https://www.rainmeter.net). It sits at the top of your screen as a small pill with the time and weather. Click it and it springs open into a panel with your day at a glance, including a local AI assistant that runs on your own PC.
 
-- clock, weather, and a one-line summary of your day written by Ada (your local Ollama model)
-- CPU, memory, disk, battery and network
-- now playing (Spotify, browser players), with controls
-- Barça's next match, recent form and last result
-- your GitHub contribution graph (last 24 weeks)
-- security news from The Hacker News, with **Explain with Ada**
-- an **Ask Ada** box for quick questions
+<p align="center">
+  <img src="docs/pill.png" alt="The closed pill: time, weather and a chevron" width="180"><br><br>
+  <img src="docs/panel.png" alt="The open panel: clock, weather, status line, system stats, now playing, next match, GitHub contributions, security news and the Ask Ada box" width="683">
+</p>
 
-Click the clock area to close it. It also closes by itself a few seconds after your mouse leaves.
+## What's in the panel
+
+- **Clock and weather**, plus a short status line: today's weather, the next match, and the top security story in one plain sentence.
+- **System:** CPU, memory, disk, battery and network.
+- **Now playing:** title, artist, cover art and controls for Spotify, browser players and anything in the Windows media controls. The accent colour can follow the album cover.
+- **Next match:** FC Barcelona's next fixture, recent form and last result. On match day it becomes a **live score**, and the closed pill shows the score too (e.g. `BAR 2–1 RSO · 67'`).
+- **GitHub:** your contribution graph for the last 24 weeks.
+- **Security news:** the latest from The Hacker News, with **Explain with Ada** for a plain-English summary and what to do about it.
+- **Ask Ada:** type a quick question and press Enter.
+
+Ada is a local model running in [Ollama](https://ollama.com). Nothing you ask leaves your PC, and no accounts or API keys are needed anywhere.
+
+Click the top of the panel to close it. It also closes by itself a few seconds after the mouse leaves.
 
 ## Install
 
-1. Install **Rainmeter 4.5 or newer**: https://www.rainmeter.net
-2. Copy the `Gl1tchDash` folder into `Documents\Rainmeter\Skins\`.
-3. Right-click the Rainmeter tray icon, choose **Refresh all**, then **Skins > Gl1tchDash > Dash > Dash.ini**.
-4. Drag the pill where you want it. Its centre stays put and the panel grows out evenly to both sides and down, so it looks best at the top centre of the screen.
+1. Install **Rainmeter 4.5 or newer** from https://www.rainmeter.net.
+2. Put this folder in `Documents\Rainmeter\Skins\`, named `Gl1tchDash`:
+   ```powershell
+   git clone https://github.com/Givemeboga/Gl1tchDash "$env:USERPROFILE\Documents\Rainmeter\Skins\Gl1tchDash"
+   ```
+   (or download the ZIP and extract it there).
+3. Right-click the Rainmeter tray icon > **Refresh all**, then **Skins > Gl1tchDash > Dash > Dash.ini**.
+4. Set your location (see [Settings](#settings)), then right-click the widget > **Refresh skin**.
+5. Drag the pill to the top centre of the screen. The panel opens from the pill's centre, outwards and down.
 
-The first data refresh takes a few seconds; until then you'll see "Loading…".
+The first data refresh takes a few seconds. Until then you'll see "Loading…".
 
 ## Optional add-ons
 
-| Feature | What to install |
-|---|---|
-| Now playing + controls | **WebNowPlaying** Rainmeter plugin from https://github.com/keifufu/WebNowPlaying-Rainmeter/releases. On current Windows 11 use **3.0.0-alpha.4**: 2.0.7 no longer works after a Windows update (per the author), and 3.0.0-alpha.5 is a debug build that needs Visual Studio's debug runtime. Desktop apps that show in the Windows media controls (Spotify etc.) work without anything else; music in a browser also needs the **WebNowPlaying** browser extension. |
-| Real Windows blur for the glass theme (`GlassBlur=1`) | **FrostedGlass** plugin 1.1.8+ (https://github.com/KazukiGames82/FrostedGlass/releases), and Windows "Transparency effects" working. Not needed for `GlassBlur=0` or `2`. |
-| Ada (morning line, Explain, Ask) | **Ollama** running locally, plus a model, e.g. `ollama pull qwen3:8b` (the default; `llama3.1:8b` also works). Set `OllamaModel` in Variables.inc to a name from `ollama list`. |
+The widget works without these; each one turns on a section.
 
-Without them the widget still works: the music section says "Nothing playing", glass falls back to a translucent panel, and Ada falls back to a plain summary or a short "can't reach Ollama" message.
+| For | Install |
+|---|---|
+| Ada (status line, Explain, Ask) | [Ollama](https://ollama.com), then a model: `ollama pull qwen3:8b` (the default). `llama3.1:8b` also works; set `OllamaModel` to any name from `ollama list`. |
+| Now playing + controls | The [WebNowPlaying plugin](https://github.com/keifufu/WebNowPlaying-Rainmeter/releases) **3.0.0-alpha.4**: copy the x64 DLL to `%APPDATA%\Rainmeter\Plugins\WebNowPlaying.dll` and restart Rainmeter. For music in a browser, also install the **WebNowPlaying** browser extension. |
+| Real Windows blur behind the glass theme (`GlassBlur=1`) | The [FrostedGlass plugin](https://github.com/KazukiGames82/RmPlugin-FrostedGlass/releases) (x64 DLL into `%APPDATA%\Rainmeter\Plugins`), and Windows **Transparency effects** turned on. Not needed for the other glass modes. |
+
+Why WebNowPlaying alpha.4: version 2.0.7 stopped working after a Windows update (per its author), and alpha.5 is a debug build that needs Visual Studio's debug runtime.
+
+Without them: music shows "Nothing playing", the status line shows only weather and match, and Ask/Explain say they can't reach Ollama.
 
 ## Settings
 
-Defaults live in `@Resources\Variables.inc`. Put your own values in `@Resources\Local.inc`: anything there overrides the defaults, and git ignores the file, so your location never ends up in the repo. Right-click the widget > **Edit settings** opens it; save, then right-click > **Refresh skin**. The file is created on first run if missing, for example:
+Defaults are in `@Resources\Variables.inc`. Put your own values in **`@Resources\Local.inc`**: anything there overrides the defaults, and git ignores the file, so your location never ends up in a commit. Right-click the widget > **Edit settings** opens it. Save, then right-click > **Refresh skin**.
+
+The file is created on first run. A typical one:
 
 ```ini
 [Variables]
@@ -43,47 +63,56 @@ Lon=2.3522
 GitHubUser=yourname
 ```
 
-| Setting | Meaning |
-|---|---|
-| `City`, `Lat`, `Lon` | Weather location (Open-Meteo, no key needed) |
-| `GitHubUser` | Account for the contribution graph |
-| `TeamId` | ESPN team id (83 = FC Barcelona) |
-| `OllamaModel`, `OllamaUrl` | Which local model Ada uses |
-| `ThemeCode` | 0 follow Windows, 1 dark, 2 light, 3 glass. The half-circle button next to refresh (bottom right of the open panel) switches between glass and black and saves it in Local.inc. |
-| `GlassBlur` | Glass theme only: 0 plain translucent tint, 1 Windows blur (FrostedGlass), 2 blurred copy of your wallpaper |
-| `AlbumAccent` | 1 = accent colour follows the album cover |
-| `AutoCollapse`, `AutoCollapseMs` | Auto-close after the mouse leaves |
-| `RefreshSeconds` | How often weather, news, match and GitHub refresh |
+| Setting | What it does | Default |
+|---|---|---|
+| `City`, `Lat`, `Lon` | Weather location ([find coordinates](https://open-meteo.com/en/docs)) | Barcelona |
+| `GitHubUser` | Account for the contribution graph | `octocat` |
+| `OllamaModel`, `OllamaUrl` | Ada's model and where Ollama runs | `qwen3:8b`, `http://localhost:11434` |
+| `ThemeCode` | 0 follow Windows, 1 dark, 2 light, 3 glass. The half-circle button at the bottom right of the panel switches glass ↔ dark and saves it. | 3 |
+| `GlassBlur` | Glass theme only: 0 plain tint, 1 Windows blur (FrostedGlass), 2 blurred copy of your wallpaper | 2 |
+| `AlbumAccent` | 1 = accent colour follows the album cover | 1 |
+| `AutoCollapse`, `AutoCollapseMs` | Close the panel this long after the mouse leaves | 1, 6000 |
+| `RefreshSeconds` | How often weather, news, match and GitHub refresh | 900 |
+| `TeamId` | ESPN team id. The match card is written for FC Barcelona (83): the competitions it checks (La Liga, Champions League, Copa del Rey, Supercopa) and the "Barça" name live in `agent.ps1`, and the badge in `Dash.ini`. | 83 |
 
 ## How it works
 
+Rainmeter can't call web APIs well, so small PowerShell scripts do the networking and write plain text files that the skin reads.
+
 ```
-Rainmeter (Dash.ini)  --runs-->  Scripts\agent.ps1  --writes-->  data\state.txt  --read by-->  Rainmeter
-                      --runs-->  Scripts\ask.ps1    --writes-->  data\answer.txt / explain.txt
-                      --runs-->  Scripts\cover.ps1  --writes-->  data\accent.txt
-                      --runs-->  Scripts\glass.ps1  --writes-->  data\glass_*.png
-                      --runs-->  Scripts\live.ps1   --writes-->  data\live.txt
+Rainmeter (Dash.ini) ──runs──> Scripts\agent.ps1 ──writes──> data\state.txt, match.txt, gh_*.png
+                     ──runs──> Scripts\ask.ps1   ──writes──> data\answer.txt, explain.txt
+                     ──runs──> Scripts\live.ps1  ──writes──> data\live.txt
+                     ──runs──> Scripts\cover.ps1 ──writes──> data\accent.txt
+                     ──runs──> Scripts\glass.ps1 ──writes──> data\glass_*.png
 ```
 
-- `agent.ps1` fetches Open-Meteo, The Hacker News RSS, ESPN fixtures and your public GitHub contributions page, draws the contribution graph to a PNG, and writes the status line: weather and match from the data, plus one plain sentence about the top security story from Ollama (refreshed four times a day). If a source is down it keeps the last good value.
-- `ask.ps1` sends your question (or the top headline) to Ollama on `localhost` only. Answers are kept short enough to fit their box; Explain asks the model for two parts (what is happening, what to do).
-- `cover.ps1` picks a vivid colour from the album cover.
-- `live.ps1` gets the live score on match day. From 10 minutes before kick-off until 5 hours after, the widget runs it once a minute; the match card then shows Live / Half time / Full time with the score and minute, and the closed pill shows a score chip (e.g. `BAR 2–1 RSO · 67'`). The rest of the time it doesn't run.
-- `glass.ps1` (only with `GlassBlur=2`) blurs the part of your wallpaper behind the widget; the skin shows it inside the panel shape. It reruns on refresh and with each data refresh, so after changing the wallpaper or moving the widget, right-click > Refresh skin to update it straight away. It reads a picture wallpaper only: with a slideshow or Spotlight it may show an older picture.
+| Script | Job |
+|---|---|
+| `agent.ps1` | Every `RefreshSeconds`: weather ([Open-Meteo](https://open-meteo.com)), news ([The Hacker News](https://thehackernews.com) RSS), fixtures (ESPN), your public GitHub contributions (drawn to a PNG), and the status line. Weather and match sentences come straight from the data; Ollama turns the top headline into one plain sentence, four times a day. If a source is down, the last good value stays. |
+| `ask.ps1` | Sends your question, or the top headline for Explain, to Ollama on your PC. Answers are trimmed to fit their box. |
+| `live.ps1` | Match day only: from 10 minutes before kick-off until 5 hours after, the widget runs it once a minute for the live score. |
+| `cover.ps1` | Picks a vivid accent colour from the album cover. |
+| `glass.ps1` | `GlassBlur=2` only: blurs the part of your wallpaper behind the widget. |
 
-The scripts are plain PowerShell (built into Windows); Rainmeter runs them hidden with `-ExecutionPolicy Bypass` for that one call only, so your system policy isn't changed.
+The scripts use Windows PowerShell 5.1, which comes with Windows. Rainmeter runs them hidden with `-ExecutionPolicy Bypass` for that one call, so your system policy isn't changed. Generated files go to `@Resources\data\`, which git ignores.
 
-## Privacy & security notes
+## Privacy
 
-- Ada runs entirely on your machine. Keep Ollama bound to `localhost` (the default); don't expose port 11434 on your network.
-- Questions you type are stored in `data\ask.ini` until the next question.
-- No accounts or API keys are used anywhere.
+- Ada runs entirely on your PC. Keep Ollama on `localhost` (its default), and don't expose port 11434 to your network.
+- Your last question is kept in `@Resources\data\ask.ini` until you ask the next one.
+- The widget only reads public data: the weather for your coordinates, a news feed, football fixtures and your public GitHub page.
 
 ## Troubleshooting
 
-- **Blank sections:** right-click > **Refresh data now**, then check `@Resources\data\state.txt`.
-- **Nothing playing:** check the WebNowPlaying plugin is installed (Rainmeter > About > Plugins) and the browser extension shows "Connected".
-- **Ada says it can't reach Ollama:** run `ollama serve`, and `ollama list` to confirm the model name matches `OllamaModel`.
-- **Panel opens off-screen:** drag the pill further from the screen edge, or into the top-right corner.
+| Problem | Try |
+|---|---|
+| Blank sections | Right-click > **Refresh data now**, then look in `@Resources\data\state.txt`. Errors show in Rainmeter > **About** > **Log**. |
+| "Nothing playing" while music plays | Check WebNowPlaying is listed in Rainmeter > About > **Plugins**, and for a browser, that the extension says "Connected". |
+| Ada can't reach Ollama | Run `ollama serve`, and check `ollama list` shows the model named in `OllamaModel`. The first answer after starting can take a minute while the model loads. |
+| Glass background out of place | It updates on refresh. After changing the wallpaper or moving the widget, right-click > **Refresh skin**. A slideshow or Spotlight wallpaper may show an older picture. |
+| Panel goes off the screen edge | Move the pill towards the top centre: the panel grows to both sides of it. |
 
-Fonts: Geist and Geist Mono (SIL Open Font License, see `@Resources\Fonts\OFL-LICENSE.txt`).
+## Credits
+
+Fonts: [Geist and Geist Mono](https://vercel.com/font) by Vercel, under the SIL Open Font License (`@Resources\Fonts\OFL-LICENSE.txt`). Data: Open-Meteo, The Hacker News, ESPN, GitHub.
