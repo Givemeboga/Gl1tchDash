@@ -27,7 +27,7 @@ The first data refresh takes a few seconds; until then you'll see "Loading…".
 |---|---|
 | Now playing + controls | **WebNowPlaying** Rainmeter plugin from https://github.com/keifufu/WebNowPlaying-Rainmeter/releases. On current Windows 11 use **3.0.0-alpha.4**: 2.0.7 no longer works after a Windows update (per the author), and 3.0.0-alpha.5 is a debug build that needs Visual Studio's debug runtime. Desktop apps that show in the Windows media controls (Spotify etc.) work without anything else; music in a browser also needs the **WebNowPlaying** browser extension. |
 | Real Windows blur for the glass theme (`GlassBlur=1`) | **FrostedGlass** plugin 1.1.8+ (https://github.com/KazukiGames82/FrostedGlass/releases), and Windows "Transparency effects" working. Not needed for `GlassBlur=0` or `2`. |
-| Ada (morning line, Explain, Ask) | **Ollama** running locally, plus a model, e.g. `ollama pull llama3.1:8b`. Set `OllamaModel` in Variables.inc to a name from `ollama list`. |
+| Ada (morning line, Explain, Ask) | **Ollama** running locally, plus a model, e.g. `ollama pull qwen3:8b` (the default; `llama3.1:8b` also works). Set `OllamaModel` in Variables.inc to a name from `ollama list`. |
 
 Without them the widget still works: the music section says "Nothing playing", glass falls back to a translucent panel, and Ada falls back to a plain summary or a short "can't reach Ollama" message.
 
@@ -57,7 +57,7 @@ Rainmeter (Dash.ini)  --runs-->  Scripts\agent.ps1  --writes-->  data\state.txt 
                       --runs-->  Scripts\live.ps1   --writes-->  data\live.txt
 ```
 
-- `agent.ps1` fetches Open-Meteo, The Hacker News RSS, ESPN fixtures and your public GitHub contributions page, draws the contribution graph to a PNG, and asks Ollama for the morning line once a day. If a source is down it keeps the last good value.
+- `agent.ps1` fetches Open-Meteo, The Hacker News RSS, ESPN fixtures and your public GitHub contributions page, draws the contribution graph to a PNG, and writes the status line: weather and match from the data, plus one plain sentence about the top security story from Ollama (refreshed four times a day). If a source is down it keeps the last good value.
 - `ask.ps1` sends your question (or the top headline) to Ollama on `localhost` only. Answers are kept short enough to fit their box; Explain asks the model for two parts (what is happening, what to do).
 - `cover.ps1` picks a vivid colour from the album cover.
 - `live.ps1` gets the live score on match day. From 10 minutes before kick-off until 5 hours after, the widget runs it once a minute; the match card then shows Live / Half time / Full time with the score and minute, and the closed pill shows a score chip (e.g. `BAR 2–1 RSO · 67'`). The rest of the time it doesn't run.

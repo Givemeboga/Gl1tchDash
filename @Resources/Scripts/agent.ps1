@@ -10,7 +10,7 @@ param(
     [string]$City = 'Barcelona',
     [string]$GitHubUser = 'Givemeboga',
     [int]$TeamId = 83,
-    [string]$Model = 'llama3.1:8b',
+    [string]$Model = 'qwen3:8b',
     [string]$OllamaUrl = 'http://localhost:11434'
 )
 
@@ -247,7 +247,7 @@ try {
 $now = Get-Date
 $part = if ($now.Hour -ge 5 -and $now.Hour -lt 12) { 'morning' } elseif ($now.Hour -ge 12 -and $now.Hour -lt 17) { 'afternoon' } elseif ($now.Hour -ge 17 -and $now.Hour -lt 22) { 'evening' } else { 'night' }
 $today = $now.ToString('yyyy-MM-dd', $Inv)
-$cacheKey = "$today $part|ollama2|"
+$cacheKey = "$today $part|ollama4|"
 $cachePath = Join-Path $DataDir 'morning.txt'
 $cached = ''
 if (Test-Path $cachePath) { $cached = [IO.File]::ReadAllText($cachePath) }
@@ -261,33 +261,51 @@ if ($cached.StartsWith($cacheKey)) {
             $md = [datetime]::ParseExact("$($Matches[1]) $($Matches[2]) $($now.Year)", 'd MMM yyyy', $Inv)
             if ($md -lt $now.Date.AddDays(-30)) { $md = $md.AddYears(1) }
             $days = ($md - $now.Date).Days
-            $dayWord = if ($days -eq 0) { 'today' } elseif ($days -eq 1) { 'tomorrow' } elseif ($days -lt 7) { 'on ' + $md.ToString('dddd', $Inv) } else { 'on ' + $md.ToString('dddd d MMMM', $Inv) }
+            $dayWord = if ($days -eq 0 -and $now.Hour -ge 12 -and [datetime]::ParseExact($Matches[3], 'h:mm tt', $Inv).Hour -ge 18) { 'tonight' } elseif ($days -eq 0) { 'today' } elseif ($days -eq 1) { 'tomorrow' } elseif ($days -lt 7) { 'on ' + $md.ToString('dddd', $Inv) } else { 'on ' + $md.ToString('dddd d MMMM', $Inv) }
             $matchWhen = "$dayWord at $($Matches[3])"
         } catch { }
     }
-    $facts = @()
-    if ($state.cond) { $facts += "Weather in ${City} now: $($state.cond.ToLower()), $($state.temp) (today $($state.hilo -replace 'H ', 'high ' -replace 'L ', 'low '))." }
-    if ($state.m_title) { $facts += "Football: $($state.m_title)" + $(if ($matchWhen) { " $matchWhen" } else { " ($($state.m_when))" }) + $(if ($state.m_comp) { ", $($state.m_comp)." } else { '.' }) }
-    if ($state.n1_title) { $facts += "Top security headline: $($state.n1_title)" + $(if ($state.n1_tag) { " (rated $($state.n1_tag))." } else { '.' }) }
-    $system = 'You write the one-line status message at the top of a desktop dashboard. Rules: one sentence, 18 to 30 words, second person ("you"), present or future tense. ' +
-              'Use the concrete facts: the temperature and conditions, the match with its day and time, and what the security story is actually about in a few plain words (not "some news"). ' +
-              'Sound like a sharp friend, not a weather presenter. No greeting, no emoji, no quotes, no exclamation marks, no filler such as "stay on top of" or "to look forward to".'
-    $prompt = "It is $($now.ToString('dddd d MMMM', $Inv)), $part, $($now.ToString('h:mm tt', $Inv)).`n" + ($facts -join "`n") +
-              "`n`nExample of the style (different facts): Rain and 9° tonight, Arsenal play Chelsea on Sunday at 4:30 PM, and a Chrome zero-day is being exploited, so update your browser.`n`nWrite the line."
-    try {
-        $body = @{ model = $Model; system = $system; prompt = $prompt; stream = $false; options = @{ num_predict = 80; temperature = 0.5 } } | ConvertTo-Json -Depth 4
-        $res = Invoke-RestMethod -Method Post -Uri "$OllamaUrl/api/generate" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 150
-        $line = (Clean (([string]$res.response) -replace '\*+', '')).Trim('"', ' ')
-        if ($line) {
-            $state.morning = $line
-            Write-Utf8 $cachePath "$cacheKey$line"
-        }
-    } catch {
-        $when = if ($matchWhen) { $matchWhen } else { $state.m_when -replace '^.*· ', '' }
-        $state.morning = "$($state.cond), $($state.temp) in $City. $($state.m_title) $when." -replace '\s+\.', '.'
+    # Weather and match are plain facts, so the script writes those sentences itself (small models
+    # garbled them); the model only turns the security headline into one plain sentence.
+    $parts = @()
+    if ($state.cond) {
+        $wx = "$($state.cond) and $($state.temp)"
+        $tNow = 0; $hi = $null; $lo = $null
+        [void][int]::TryParse(($state.temp -replace '[^\d-]', ''), [ref]$tNow)
+        if ($state.hilo -match 'H (-?\d+)° L (-?\d+)°') { $hi = [int]$Matches[1]; $lo = [int]$Matches[2] }
+        if ($null -ne $hi -and $now.Hour -ge 5 -and $now.Hour -lt 15 -and $hi -gt $tNow + 1) { $wx += ", up to $hi° later" }
+        elseif ($null -ne $lo -and ($now.Hour -ge 17 -or $now.Hour -lt 5) -and $lo -lt $tNow - 1) { $wx += ", dropping to $lo° tonight" }
+        $parts += "$wx."
     }
+    if ($state.m_title -and $matchWhen) {
+        $teams = $state.m_title -replace ' vs ', ' play '
+        $parts += "$teams $matchWhen."
+    }
+    $news = ''
+    if ($state.n1_title) {
+        $system = 'Rewrite a security news headline as one short sentence in plain English for a developer: what is happening, in under 16 words. ' +
+                  'Keep a product or malware name only if it helps. Use only what the headline says. Present tense, no preamble, no quotes, no markdown, no advice. ' +
+                  'Terms: ClickFix = fake error or CAPTCHA pages that trick people into pasting a command; RCE = attackers can run code remotely; ' +
+                  'zero-day = exploited before a fix exists; worming = spreads to other machines on its own; backdoor or RAT = gives attackers remote control; ' +
+                  'infostealer = steals saved passwords and cookies; supply-chain = malicious code in a trusted package or update. ' +
+                  'Example: "Chrome Zero-Day CVE-2026-1234 Actively Exploited in the Wild" -> A Chrome flaw is being exploited before most people have patched it.'
+        try {
+            $body = @{ model = $Model; system = $system; prompt = "Headline: $($state.n1_title)"; stream = $false; options = @{ num_predict = 60; temperature = 0.3 } }
+            if ($Model -match '(?i)qwen3|deepseek-r1|gpt-oss|magistral') { $body.think = $false }   # thinking models: answer directly
+            $body = $body | ConvertTo-Json -Depth 4
+            $res = Invoke-RestMethod -Method Post -Uri "$OllamaUrl/api/generate" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 150
+            $news = (Clean (([string]$res.response) -replace '(?s)<think>.*?</think>', '' -replace '\*+', '')).Trim('"', ' ')
+            $news = ($news -replace '^(?i)(Sure[,!.]?|Here.*?:)\s*', '' -replace '^.*?->\s*', '').Trim()
+            if ($news -and $news -notmatch '[.!?]$') { $news += '.' }
+            if ($news.Length -gt 130) { $news = '' }
+        } catch { $news = '' }
+    }
+    if ($news) { $parts += $news }
+    $line = ($parts -join ' ').Trim()
+    $state.morning = $line
+    # Cache only when the model answered, so a cold Ollama is retried at the next refresh.
+    if ($news) { Write-Utf8 $cachePath "$cacheKey$line" }
 }
-
 # ---------------------------------------------------------------- write
 $state.updated = (Get-Date).ToString('h:mm tt', $Inv)
 $sb = New-Object Text.StringBuilder

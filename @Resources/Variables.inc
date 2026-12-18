@@ -14,7 +14,7 @@ GitHubUser=Givemeboga
 TeamId=83
 
 ; ---- Ada (local Ollama) ----
-OllamaModel=llama3.1:8b
+OllamaModel=qwen3:8b
 OllamaUrl=http://localhost:11434
 
 ; ---- Theme: 0 = follow Windows (dark/light), 1 = dark, 2 = light, 3 = glass ----
