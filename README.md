@@ -54,11 +54,13 @@ Rainmeter (Dash.ini)  --runs-->  Scripts\agent.ps1  --writes-->  data\state.txt 
                       --runs-->  Scripts\ask.ps1    --writes-->  data\answer.txt / explain.txt
                       --runs-->  Scripts\cover.ps1  --writes-->  data\accent.txt
                       --runs-->  Scripts\glass.ps1  --writes-->  data\glass_*.png
+                      --runs-->  Scripts\live.ps1   --writes-->  data\live.txt
 ```
 
 - `agent.ps1` fetches Open-Meteo, The Hacker News RSS, ESPN fixtures and your public GitHub contributions page, draws the contribution graph to a PNG, and asks Ollama for the morning line once a day. If a source is down it keeps the last good value.
 - `ask.ps1` sends your question (or the top headline) to Ollama on `localhost` only. Answers are kept short enough to fit their box; Explain asks the model for two parts (what is happening, what to do).
 - `cover.ps1` picks a vivid colour from the album cover.
+- `live.ps1` gets the live score on match day. From 10 minutes before kick-off until 5 hours after, the widget runs it once a minute; the match card then shows Live / Half time / Full time with the score and minute, and the closed pill shows a score chip (e.g. `BAR 2–1 RSO · 67'`). The rest of the time it doesn't run.
 - `glass.ps1` (only with `GlassBlur=2`) blurs the part of your wallpaper behind the widget; the skin shows it inside the panel shape. It reruns on refresh and with each data refresh, so after changing the wallpaper or moving the widget, right-click > Refresh skin to update it straight away. It reads a picture wallpaper only: with a slideshow or Spotlight it may show an older picture.
 
 The scripts are plain PowerShell (built into Windows); Rainmeter runs them hidden with `-ExecutionPolicy Bypass` for that one call only, so your system policy isn't changed.

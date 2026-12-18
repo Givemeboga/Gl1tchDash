@@ -142,12 +142,12 @@ $leagues = 'esp.1', 'uefa.champions', 'esp.copa_del_rey', 'esp.super_cup'
 $future = @(); $past = @()
 foreach ($lg in $leagues) {
     $base = "https://site.api.espn.com/apis/site/v2/sports/soccer/$lg/teams/$TeamId/schedule"
-    try { $future += @((Get-Json "$base`?fixture=true").events) } catch {}
+    try { foreach ($e in @((Get-Json "$base`?fixture=true").events)) { if ($e) { $e | Add-Member -NotePropertyName _lg -NotePropertyValue $lg -Force; $future += $e } } } catch {}
     try { $past += @((Get-Json $base).events) } catch {}
 }
 try {
     $now = (Get-Date).ToUniversalTime()
-    $next = $future | Where-Object { $_ -and $_.date -and ([datetime]::Parse($_.date, $Inv).ToUniversalTime() -gt $now.AddHours(-2)) } |
+    $next = $future | Where-Object { $_ -and $_.date -and ([datetime]::Parse($_.date, $Inv).ToUniversalTime() -gt $now.AddHours(-5)) } |
         Sort-Object { [datetime]::Parse($_.date, $Inv) } | Select-Object -First 1
     if ($next) {
         $s = Get-Side $next
@@ -165,6 +165,9 @@ try {
         $venue = $venue -replace '^Spotify ', ''
         $comp = Comp-Name ([string]$next.league.name)
         if ($venue) { $state.m_comp = "$comp · $venue" } else { $state.m_comp = $comp }
+        # For live.ps1 and the skin's live window. kick = local seconds since 1601, the same scale as a Rainmeter Time measure.
+        $kickSec = [int64]($kick - (New-Object DateTime 1601, 1, 1)).TotalSeconds
+        Write-Utf8 (Join-Path $DataDir 'match.txt') ("id=$($next.id)`r`nleague=$($next._lg)`r`nkick=$kickSec`r`n")
     }
     $done = $past | Where-Object {
         $_ -and $_.date -and ([datetime]::Parse($_.date, $Inv).ToUniversalTime() -lt $now) -and

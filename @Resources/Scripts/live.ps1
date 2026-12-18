@@ -1,0 +1,78 @@
+﻿# Gl1tchDash: live score for the next match.
+# agent.ps1 writes data\match.txt (id, league, kick). The skin runs this script every minute
+# from 10 minutes before kick-off until 5 hours after, and reads data\live.txt:
+#   state = pre | in | half | post | none
+#   label = text for the card label ("Live", "Half time", "Full time")
+#   title = "Barça 1 – 0 Real Sociedad"
+#   when  = clock line under the title ("34'", "Second half starts soon", "Final score")
+#   pill  = short chip for the closed pill ("BAR 1–0 RSO · 34'")
+
+param(
+    [string]$DataDir = (Join-Path $PSScriptRoot '..\data'),
+    [int]$TeamId = 83,
+    [string]$EventId = '',
+    [string]$League = ''
+)
+
+$ErrorActionPreference = 'Stop'
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
+$UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Gl1tchDash/2.0'
+
+function Write-Utf8([string]$Path, [string]$Text) {
+    $tmp = "$Path.tmp"
+    [IO.File]::WriteAllText($tmp, $Text, (New-Object Text.UTF8Encoding $false))
+    Move-Item -Path $tmp -Destination $Path -Force
+}
+function Clean([string]$s) { if ($null -eq $s) { return '' }; return (($s -replace '[\r\n\t]+', ' ') -replace '\s{2,}', ' ').Trim() }
+function Short-Name([string]$n) { if ($n -eq 'Barcelona') { return 'Barça' }; return $n }
+
+$out = Join-Path $DataDir 'live.txt'
+function Write-Live($state, $label, $title, $when, $pill) {
+    Write-Utf8 $out ("state=$state`r`nlabel=$label`r`ntitle=$title`r`nwhen=$when`r`npill=$pill`r`n")
+}
+
+# Which match: from the arguments (for testing) or from data\match.txt
+if (-not $EventId) {
+    $mf = Join-Path $DataDir 'match.txt'
+    if (-not (Test-Path $mf)) { Write-Live 'none' '' '' '' ''; exit }
+    foreach ($line in [IO.File]::ReadAllLines($mf)) {
+        if ($line.StartsWith('id=')) { $EventId = $line.Substring(3) }
+        if ($line.StartsWith('league=')) { $League = $line.Substring(7) }
+    }
+}
+if (-not $EventId -or -not $League) { Write-Live 'none' '' '' '' ''; exit }
+
+try {
+    $s = Invoke-RestMethod -Uri "https://site.api.espn.com/apis/site/v2/sports/soccer/$League/summary?event=$EventId" -Headers @{ 'User-Agent' = $UA } -TimeoutSec 15
+    $c = @($s.header.competitions)[0]
+    $st = $c.status.type
+    $homeT = $c.competitors | Where-Object { $_.homeAway -eq 'home' } | Select-Object -First 1
+    $awayT = $c.competitors | Where-Object { $_.homeAway -eq 'away' } | Select-Object -First 1
+    $hs = [string]$homeT.score; if (-not $hs) { $hs = '0' }
+    $as = [string]$awayT.score; if (-not $as) { $as = '0' }
+    $hn = Short-Name (Clean ([string]$homeT.team.displayName))
+    $an = Short-Name (Clean ([string]$awayT.team.displayName))
+    $ha = Clean ([string]$homeT.team.abbreviation)
+    $aa = Clean ([string]$awayT.team.abbreviation)
+    $title = "$hn $hs – $as $an"
+    $clock = Clean ([string]$c.status.displayClock)
+    if (-not $clock) { $clock = Clean ([string]$st.shortDetail) }
+
+    if ($st.name -eq 'STATUS_HALFTIME') {
+        Write-Live 'half' 'Half time' $title 'Second half starts soon' "$ha $hs–$as $aa · HT"
+    } elseif ($st.state -eq 'in') {
+        Write-Live 'in' 'Live' $title $clock "$ha $hs–$as $aa · $clock"
+    } elseif ($st.state -eq 'post' -and $st.completed) {
+        $d = Clean ([string]$st.shortDetail)
+        $when = switch -Regex ($d) { '^FT$' { 'Final score' } 'AET' { 'After extra time' } 'Pen' { 'Decided on penalties' } default { $d } }
+        Write-Live 'post' 'Full time' $title $when "$ha $hs–$as $aa · FT"
+    } elseif ($st.state -eq 'pre') {
+        Write-Live 'pre' '' '' '' ''
+    } else {
+        # Postponed, cancelled, delayed: let the normal card show
+        Write-Live 'none' '' '' '' ''
+    }
+} catch {
+    # Network or API error: keep the last good file so the score doesn't flicker away
+    if (-not (Test-Path $out)) { Write-Live 'none' '' '' '' '' }
+}
