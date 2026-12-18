@@ -75,5 +75,6 @@ Left to do / not verified:
 - Glass tint raised from alpha 120 to 170 (`Bg` in the theme's IfTrueAction3) for readability over the blurred wallpaper (user asked).
 - `[MeterThemeToggle]` (icon `Icons/theme.png`, x=624 left of refresh) toggles ThemeCode 3 <-> 1 live: `!SetVariable` + `!WriteKeyValue` into Variables.inc (stays UTF-16), then updates MeasureLightReg (now `DynamicVariables=1`) and MeasureGlassMode. No refresh, panel stays open. Verified both ways on screen.
 - Windows blur (`GlassBlur=1`): not working, because Windows isn't drawing any transparency (see above). Retry once the Start menu looks frosted.
-- Explain/Ask not yet clicked through in the widget itself (scripts work standalone).
+- Ask Ada clicked through in the widget 2026-12-19: works. Bug fixed then: the answer drew below the panel because ActionTimer actions use the variable values from the measure's last update (once a second), so ActionList4 saw the old PanelH (624) right after Command1 set 680. Command1 now does `[!UpdateMeasure MeasureTimer]` before `Execute 4`. Do the same whenever a bang sets a variable and starts an ActionTimer list in the same action.
+- Explain not yet clicked through in the widget itself (script works standalone).
 - Auto-collapse: not verified.
