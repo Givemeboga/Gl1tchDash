@@ -17,7 +17,7 @@ Rainmeter desktop widget for Windows. A collapsed pill that opens (ActionTimer a
 
 ## Git
 
-- Repo: https://github.com/Givemeboga/Gl1tchDash (private; made safe to go public on 2026-12-19: personal values moved to the git-ignored Local.inc, and commits use the GitHub noreply address `128859601+Givemeboga@users.noreply.github.com`, never the user's Gmail). Branch `main`, created 2026-12-18.
+- Repo: https://github.com/Givemeboga/Gl1tchDash (**public** since 2026-12-19, MIT license). Before that, history was rewritten so no commit has the user's location or Gmail: personal values live in the git-ignored Local.inc, and commits use the GitHub noreply address `128859601+Givemeboga@users.noreply.github.com`. Everything pushed is public: never commit personal data, and never force-push now that others may have cloned it. Branch `main`, created 2026-12-18.
 - `.gitattributes`: `* -text` (no line-ending conversion); Dash.ini and Variables.inc use `working-tree-encoding=UTF-16LE-BOM eol=crlf`, so git stores them as UTF-8 text (readable diffs) and checks them out as UTF-16 LE with BOM. A fresh clone was verified byte-identical for all files.
 - Keep line endings clean when editing the UTF-16 files: write CRLF only. Stray `CR CR LF` (91 lines, from a generator) and a lone LF were cleaned up before the first push.
 - Commits: `git -c user.name=Givemeboga -c user.email=128859601+Givemeboga@users.noreply.github.com commit` (the repo's local config sets this too), no AI attribution (user rule). Commit or push only when the user asks.
