@@ -14,7 +14,8 @@ param(
     [int]$ScreenH = 0,
     [int]$Width = 760,
     [int]$Height = 720,
-    [int]$Radius = 24
+    [int]$Radius = 24,
+    [int]$Clock24 = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -113,7 +114,8 @@ try {
     $name = 'glass_{0}.png' -f (Get-Date).ToString('yyyyMMddHHmmssfff', [Globalization.CultureInfo]::InvariantCulture)
     $out.Save((Join-Path $DataDir $name), [System.Drawing.Imaging.ImageFormat]::Png)
     $out.Dispose()
-    Write-Utf8 $txt "file=$name`r`nsig=$sig`r`n"
+    $when = (Get-Date).ToString($(if ($Clock24 -eq 1) { 'H:mm' } else { 'h:mm tt' }), [Globalization.CultureInfo]::InvariantCulture)
+    Write-Utf8 $txt "file=$name`r`nsig=$sig`r`ntime=$when`r`n"
 
     # Keep the previous image too: Rainmeter still shows it until it re-reads glass.txt.
     Get-ChildItem -Path $DataDir -Filter 'glass_*.png' | Where-Object { $_.Name -ne $name -and $_.Name -ne $oldFile } | Remove-Item -Force -ErrorAction SilentlyContinue

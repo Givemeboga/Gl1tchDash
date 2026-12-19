@@ -3,7 +3,7 @@
 # from 10 minutes before kick-off until 5 hours after, and reads data\live.txt:
 #   state = pre | in | half | post | none
 #   label = text for the card label ("Live", "Half time", "Full time")
-#   title = "Barça 1 – 0 Real Sociedad"
+#   title = "Barça 1 – 0 Real Sociedad" (our side is shown as -TeamName)
 #   when  = clock line under the title ("34'", "Second half starts soon", "Final score")
 #   pill  = short chip for the closed pill ("BAR 1–0 RSO · 34'")
 #   bar   = our team's goals (the skin pops the pill when it goes up)
@@ -11,6 +11,7 @@
 param(
     [string]$DataDir = (Join-Path $PSScriptRoot '..\data'),
     [int]$TeamId = 83,
+    [string]$TeamName = 'Barça',
     [string]$EventId = '',
     [string]$League = ''
 )
@@ -25,7 +26,6 @@ function Write-Utf8([string]$Path, [string]$Text) {
     Move-Item -Path $tmp -Destination $Path -Force
 }
 function Clean([string]$s) { if ($null -eq $s) { return '' }; return (($s -replace '[\r\n\t]+', ' ') -replace '\s{2,}', ' ').Trim() }
-function Short-Name([string]$n) { if ($n -eq 'Barcelona') { return 'Barça' }; return $n }
 
 $out = Join-Path $DataDir 'live.txt'
 function Write-Live($state, $label, $title, $when, $pill, $bar = '') {
@@ -44,15 +44,17 @@ if (-not $EventId) {
 if (-not $EventId -or -not $League) { Write-Live 'none' '' '' '' ''; exit }
 
 try {
-    $s = Invoke-RestMethod -Uri "https://site.api.espn.com/apis/site/v2/sports/soccer/$League/summary?event=$EventId" -Headers @{ 'User-Agent' = $UA } -TimeoutSec 15
+    # Read as UTF-8: Windows PowerShell 5.1 would decode accents as Latin-1.
+    $r = Invoke-WebRequest -Uri "https://site.api.espn.com/apis/site/v2/sports/soccer/$League/summary?event=$EventId" -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 15
+    $s = [Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) | ConvertFrom-Json
     $c = @($s.header.competitions)[0]
     $st = $c.status.type
     $homeT = $c.competitors | Where-Object { $_.homeAway -eq 'home' } | Select-Object -First 1
     $awayT = $c.competitors | Where-Object { $_.homeAway -eq 'away' } | Select-Object -First 1
     $hs = [string]$homeT.score; if (-not $hs) { $hs = '0' }
     $as = [string]$awayT.score; if (-not $as) { $as = '0' }
-    $hn = Short-Name (Clean ([string]$homeT.team.displayName))
-    $an = Short-Name (Clean ([string]$awayT.team.displayName))
+    $hn = $(if ([string]$homeT.team.id -eq [string]$TeamId) { $TeamName } else { Clean ([string]$homeT.team.displayName) })
+    $an = $(if ([string]$awayT.team.id -eq [string]$TeamId) { $TeamName } else { Clean ([string]$awayT.team.displayName) })
     $ha = Clean ([string]$homeT.team.abbreviation)
     $aa = Clean ([string]$awayT.team.abbreviation)
     $title = "$hn $hs – $as $an"

@@ -1,7 +1,7 @@
 ; =====================================================================
 ;  Gl1tchDash default settings. Put your own values (City, Lat, Lon,
 ;  GitHubUser, ...) in Local.inc next to this file: it overrides these
-;  and is not tracked by git. Then right-click the widget > Refresh skin.
+;  and is not tracked by git. Most can also be changed in the widget: gear button > Settings.
 ; =====================================================================
 [Variables]
 ; ---- Weather location (find coordinates on open-meteo.com) ----
@@ -12,8 +12,21 @@ Lon=2.1686
 ; ---- GitHub username for the contribution graph ----
 GitHubUser=octocat
 
-; ---- Football team (ESPN team id; 83 = FC Barcelona) ----
+; ---- Football team. Easiest: Settings (gear) > General > Football team. TeamId = ESPN team id (83 = FC Barcelona),
+;      TeamName = how the widget writes it, TeamLeague = ESPN league slug (table and fixtures), TeamR1..B2 = the two club colours (match-day glow and chip) ----
 TeamId=83
+TeamName=Barça
+TeamLeague=esp.1
+TeamR1=0
+TeamG1=77
+TeamB1=152
+TeamR2=165
+TeamG2=0
+TeamB2=68
+
+; ---- Clock: 0 = 12-hour (4:05 PM), 1 = 24-hour (16:05). Temperature: 0 = °C, 1 = °F ----
+Clock24=0
+TempF=0
 
 ; ---- Ada (local Ollama) ----
 OllamaModel=qwen3:8b

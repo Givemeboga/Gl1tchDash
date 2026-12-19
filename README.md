@@ -14,16 +14,16 @@ A desktop widget for Windows, built with [Rainmeter](https://www.rainmeter.net).
 - **Weather details:** rain chance for the next 12 hours (small bars beside the temperature), sunrise and sunset, UV and air quality.
 - **System:** CPU, memory, free space on C: (amber under 20 GB, red under 10 GB), battery with time left or "charging", and network.
 - **Now playing:** title, artist, cover art and controls for Spotify, browser players and anything in the Windows media controls. The accent colour can follow the album cover, and small bars in the closed pill move with the music.
-- **Next match:** FC Barcelona's next fixture, La Liga position and gap (`1st · +8`), recent form and last result. On match day the pill counts down (`Barça in 2h 14m`), then the card becomes a **live score** and the pill shows it too (e.g. `BAR 2–1 RSO · 67'`), with a red pulse at kick-off and a `GOAL` pop when Barça score.
+- **Next match:** your team's next fixture (FC Barcelona by default; pick any club in Settings), league position and gap (`1st · +8`), recent form and last result. On match day the pill's glow fades between the club's colours and it counts down in a club-colour chip (`Barça in 2h 14m`), then the card becomes a **live score** and the pill shows it too (e.g. `BAR 2–1 RSO · 67'`), with a red pulse at kick-off and a `GOAL` pop when your team scores. After a win the pill shows a trophy and the score until midnight.
 - **GitHub:** your contribution graph for the last 24 weeks and your current streak, plus the last CI run (✓ or ✗), your open pull requests and issues, and your stars. After 18:00, if you haven't committed yet, it says so.
 - **Security news:** the latest from The Hacker News, with **Explain with Ada** for a plain-English summary and what to do about it. When a story is about an actively exploited flaw ([CISA's list](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)) in software installed on your PC, a red line says so: `Affects you · Google Chrome 158`.
 - **Ask Ada:** type a quick question and press Enter.
 - **Focus timer:** click the clock to start a 25-minute session. The pill counts down, music and news are hidden until it ends, then the pill says "Break time". Click the clock again (or right-click > Start or stop a focus timer) to stop early.
 - **Ada notices you:** the first time you hover the pill each day it says good morning (or afternoon, or evening) with your streak. After 1 AM it reminds you it's late, at most every 30 minutes.
 - **Typed answers:** Ask Ada answers and explanations appear a few letters at a time.
-- **Sunday recap:** on Sunday evening Ada's line sums up your week: commits, Barça results, hours of music and focus sessions.
+- **Sunday recap:** on Sunday evening Ada's line sums up your week: commits, your team's results, hours of music and focus sessions.
 - **Dozing:** after 10 idle minutes (with no music on) the pill dims and its glow slows down. Hover it, or use the PC for a minute, and it springs awake.
-- **Seasonal:** light snow over the panel from 1 to 26 December. On New Year's Eve the pill counts down from 23:00, then shows sparks and "Happy" with the new year.
+- **Seasonal:** light snow over the panel from 1 to 26 December, falling leaves in autumn (22 September to 30 November), petals in spring (20 March to 30 April) and a sun flare around the June solstice (20 to 22 June). On your GitHub account's anniversary the greeting says "3 years on GitHub today" with green sparks. On New Year's Eve the pill counts down from 23:00, then shows sparks and "Happy" with the new year.
 - **Pill glow:** a soft outline around the closed pill breathes faster as the CPU gets busier, and turns amber when it's high.
 
 Ada is a local model running in [Ollama](https://ollama.com). Nothing you ask leaves your PC, and no accounts or API keys are needed anywhere.
@@ -64,7 +64,13 @@ Without them: music shows "Nothing playing", the status line shows only weather 
 
 ## Settings
 
-The easiest way: open the panel and click the **gear** at the bottom right. There you can type your city (press Enter and it finds the coordinates, e.g. "Paris, France"), your GitHub user and calendar link, and pick the theme, how soon the panel closes by itself and how long a focus session lasts. Changes apply right away and are saved to `Local.inc`. **Done** goes back to the normal view.
+The easiest way: open the panel and click the **gear** at the bottom right. It has three tabs:
+
+- **General:** your city (press Enter and it finds the coordinates, e.g. "Paris, France"), your football team (type a club, e.g. "Arsenal": it finds the ESPN team, its league and colours), your GitHub user and calendar link.
+- **Display:** theme, 12- or 24-hour clock, °C or °F, how soon the panel closes by itself and how long a focus session lasts.
+- **Status:** whether each source last answered (internet, weather, news, match, GitHub, calendar, Ada, now playing, glass background) and when, the size of the data folder, and **Refresh now**.
+
+Changes apply right away and are saved to `Local.inc`. **Done** goes back to the normal view.
 
 Defaults are in `@Resources\Variables.inc`. Put your own values in **`@Resources\Local.inc`**: anything there overrides the defaults, and git ignores the file, so your location never ends up in a commit. Right-click the widget > **Edit settings** opens it. Save, then right-click > **Restart widget (safe refresh)**. Use it instead of Rainmeter's own Refresh skin: with WebNowPlaying, a refresh can crash Rainmeter while a browser has media open, and a restart doesn't.
 
@@ -90,7 +96,9 @@ GitHubUser=yourname
 | `RefreshSeconds` | How often weather, news, match and GitHub refresh | 900 |
 | `FocusMinutes` | Length of a focus session | 25 |
 | `CalendarUrl` | Private iCal link of your calendar (Google: Settings > your calendar > Secret address in iCal format; Outlook: Publish calendar > ICS). Put it in `Local.inc`: it gives read access to your calendar. | empty (no events shown) |
-| `TeamId` | ESPN team id. The match card is written for FC Barcelona (83): the competitions it checks (La Liga, Champions League, Copa del Rey, Supercopa) and the "Barça" name live in `agent.ps1`, and the badge in `Dash.ini`. | 83 |
+| `TeamId`, `TeamName`, `TeamLeague` | Your team: ESPN team id, the name the widget writes, and the ESPN league slug used for the table (the Champions League, Europa League and the country's cup are checked too). Easiest set from Settings > General. | 83, `Barça`, `esp.1` |
+| `TeamR1`…`TeamB2` | The club's two colours (match-day glow and chip) | Barça blue and garnet |
+| `Clock24`, `TempF` | 1 = 24-hour clock; 1 = °F | 0, 0 |
 
 ## How it works
 
@@ -106,9 +114,10 @@ Rainmeter (Dash.ini) ──runs──> Scripts\agent.ps1 ──writes──> dat
 
 | Script | Job |
 |---|---|
-| `agent.ps1` | Every `RefreshSeconds`: weather ([Open-Meteo](https://open-meteo.com)), news ([The Hacker News](https://thehackernews.com) RSS), fixtures (ESPN), your public GitHub contributions (drawn to a PNG), and the status line. Weather and match sentences come straight from the data; Ollama turns the top headline into one plain sentence, four times a day. If a source is down, the last good value stays. |
+| `agent.ps1` | Every `RefreshSeconds`: weather ([Open-Meteo](https://open-meteo.com)), news ([The Hacker News](https://thehackernews.com) RSS), fixtures (ESPN), your public GitHub contributions (drawn to a PNG), the status line and `data\health.txt` (for the Status tab). Weather and match sentences come straight from the data; Ollama turns the top headline into one plain sentence, four times a day. If a source is down, the last good value stays. |
 | `ask.ps1` | Sends your question, or the top headline for Explain, to Ollama on your PC. Answers are trimmed to fit their box. |
-| `live.ps1` | Match day only: from 10 minutes before kick-off until 5 hours after, the widget runs it once a minute for the live score and Barça's goal count (for the `GOAL` pop). |
+| `live.ps1` | Match day only: from 10 minutes before kick-off until 5 hours after, the widget runs it once a minute for the live score and your team's goal count (for the `GOAL` pop). |
+| `team.ps1` | Settings view: finds a club on ESPN across 20 leagues and returns its id, league and colours. |
 | `geo.ps1` | Settings view: looks up a city name with [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) and returns its coordinates. |
 | `cover.ps1` | Finds the cover picture (downloading the thumbnail when the player only gives a web address, as YouTube does) and picks a vivid accent colour from it. |
 | `glass.ps1` | `GlassBlur=2` only: blurs the part of your wallpaper behind the widget. |
@@ -128,7 +137,7 @@ The scripts use Windows PowerShell 5.1, which comes with Windows. Rainmeter runs
 | Blank sections | Right-click > **Refresh data now**, then look in `@Resources\data\state.txt`. Errors show in Rainmeter > **About** > **Log**. |
 | "Nothing playing" while music plays | Check WebNowPlaying is listed in Rainmeter > About > **Plugins**, and for a browser, that the extension says "Connected". |
 | Ada can't reach Ollama | Run `ollama serve`, and check `ollama list` shows the model named in `OllamaModel`. The first answer after starting can take a minute while the model loads. |
-| Glass background out of place | It updates on refresh. After changing the wallpaper or moving the widget, right-click > **Restart widget (safe refresh)**. A slideshow or Spotlight wallpaper may show an older picture. |
+| Glass background out of place | It follows the wallpaper and the widget's position within a few seconds. If it doesn't, right-click > **Restart widget (safe refresh)**. A slideshow or Spotlight wallpaper may show an older picture. |
 | Rainmeter uses more CPU than you'd like | The closed pill animates at 8 frames a second (15 while music plays, for the bars), and the weather animation in the open panel plays for 10 seconds after opening, then holds still. That's about 2–6% of one CPU core here. To slow the pill down, raise `FxMs` in `[Variables]` and the `66` in `[MeasureFx]` of `Dash.ini`. |
 | Panel goes off the screen edge | Move the pill towards the top centre: the panel grows to both sides of it. |
 
