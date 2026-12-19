@@ -6,6 +6,7 @@
 #   title = "Barça 1 – 0 Real Sociedad"
 #   when  = clock line under the title ("34'", "Second half starts soon", "Final score")
 #   pill  = short chip for the closed pill ("BAR 1–0 RSO · 34'")
+#   bar   = our team's goals (the skin pops the pill when it goes up)
 
 param(
     [string]$DataDir = (Join-Path $PSScriptRoot '..\data'),
@@ -27,8 +28,8 @@ function Clean([string]$s) { if ($null -eq $s) { return '' }; return (($s -repla
 function Short-Name([string]$n) { if ($n -eq 'Barcelona') { return 'Barça' }; return $n }
 
 $out = Join-Path $DataDir 'live.txt'
-function Write-Live($state, $label, $title, $when, $pill) {
-    Write-Utf8 $out ("state=$state`r`nlabel=$label`r`ntitle=$title`r`nwhen=$when`r`npill=$pill`r`n")
+function Write-Live($state, $label, $title, $when, $pill, $bar = '') {
+    Write-Utf8 $out ("state=$state`r`nlabel=$label`r`ntitle=$title`r`nwhen=$when`r`npill=$pill`r`nbar=$bar`r`n")
 }
 
 # Which match: from the arguments (for testing) or from data\match.txt
@@ -55,17 +56,18 @@ try {
     $ha = Clean ([string]$homeT.team.abbreviation)
     $aa = Clean ([string]$awayT.team.abbreviation)
     $title = "$hn $hs – $as $an"
+    $bar = $(if ([string]$homeT.team.id -eq [string]$TeamId) { $hs } elseif ([string]$awayT.team.id -eq [string]$TeamId) { $as } else { '' })
     $clock = Clean ([string]$c.status.displayClock)
     if (-not $clock) { $clock = Clean ([string]$st.shortDetail) }
 
     if ($st.name -eq 'STATUS_HALFTIME') {
-        Write-Live 'half' 'Half time' $title 'Second half starts soon' "$ha $hs–$as $aa · HT"
+        Write-Live 'half' 'Half time' $title 'Second half starts soon' "$ha $hs–$as $aa · HT" $bar
     } elseif ($st.state -eq 'in') {
-        Write-Live 'in' 'Live' $title $clock "$ha $hs–$as $aa · $clock"
+        Write-Live 'in' 'Live' $title $clock "$ha $hs–$as $aa · $clock" $bar
     } elseif ($st.state -eq 'post' -and $st.completed) {
         $d = Clean ([string]$st.shortDetail)
         $when = switch -Regex ($d) { '^FT$' { 'Final score' } 'AET' { 'After extra time' } 'Pen' { 'Decided on penalties' } default { $d } }
-        Write-Live 'post' 'Full time' $title $when "$ha $hs–$as $aa · FT"
+        Write-Live 'post' 'Full time' $title $when "$ha $hs–$as $aa · FT" $bar
     } elseif ($st.state -eq 'pre') {
         Write-Live 'pre' '' '' '' ''
     } else {

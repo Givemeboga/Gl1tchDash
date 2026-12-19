@@ -34,3 +34,6 @@ AutoCollapseMs=6000
 
 ; ---- How often to refresh weather, news, match and GitHub (seconds) ----
 RefreshSeconds=900
+
+; ---- Focus timer length in minutes (click the clock in the open panel to start or stop) ----
+FocusMinutes=25

@@ -59,7 +59,7 @@ $state = [ordered]@{
     m_f1 = '-'; m_f2 = '-'; m_f3 = '-'; m_f4 = '-'; m_f5 = '-'; m_last = ''
     n1_title = 'Security news unavailable'; n1_link = 'https://thehackernews.com'; n1_meta = ''; n1_tag = ''
     n2_title = ''; n2_link = 'https://thehackernews.com'; n2_meta = ''
-    gh_file = ''
+    gh_file = ''; gh_streak = '0'; gh_today = '0'
 }
 $statePath = Join-Path $DataDir 'state.txt'
 if (Test-Path $statePath) {
@@ -208,6 +208,14 @@ try {
     }
     if ($levels.Count -gt 0) {
         $lastDay = [datetime]::ParseExact(($levels.Keys | Sort-Object | Select-Object -Last 1), 'yyyy-MM-dd', $Inv)
+        # Streak: consecutive days with contributions, ending today (or yesterday if nothing yet today).
+        $dayKey = { param($dt) $dt.ToString('yyyy-MM-dd', $Inv) }
+        $todayDone = [int]($levels[(& $dayKey $lastDay)] -gt 0)
+        $cur = $(if ($todayDone) { $lastDay } else { $lastDay.AddDays(-1) })
+        $streak = 0
+        while ($levels.ContainsKey((& $dayKey $cur)) -and $levels[(& $dayKey $cur)] -gt 0) { $streak++; $cur = $cur.AddDays(-1) }
+        $state.gh_streak = [string]$streak
+        $state.gh_today = [string]$todayDone
         $weeks = 24
         $start = $lastDay.AddDays( - [int]$lastDay.DayOfWeek).AddDays( - 7 * ($weeks - 1))
         Add-Type -AssemblyName System.Drawing

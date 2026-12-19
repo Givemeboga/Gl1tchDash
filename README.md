@@ -9,13 +9,15 @@ A desktop widget for Windows, built with [Rainmeter](https://www.rainmeter.net).
 
 ## What's in the panel
 
-- **Clock and weather**, plus a short status line: today's weather, the next match, and the top security story in one plain sentence.
+- **Clock and weather**, plus a short status line: today's weather, the next match, and the top security story in one plain sentence. A faint animation behind the clock follows the weather (rain, snow, sun, cloud, fog, storm, night).
 - **System:** CPU, memory, disk, battery and network.
-- **Now playing:** title, artist, cover art and controls for Spotify, browser players and anything in the Windows media controls. The accent colour can follow the album cover.
-- **Next match:** FC Barcelona's next fixture, recent form and last result. On match day it becomes a **live score**, and the closed pill shows the score too (e.g. `BAR 2–1 RSO · 67'`).
-- **GitHub:** your contribution graph for the last 24 weeks.
+- **Now playing:** title, artist, cover art and controls for Spotify, browser players and anything in the Windows media controls. The accent colour can follow the album cover, and small bars in the closed pill move with the music.
+- **Next match:** FC Barcelona's next fixture, recent form and last result. On match day the pill counts down (`Barça in 2h 14m`), then the card becomes a **live score** and the pill shows it too (e.g. `BAR 2–1 RSO · 67'`), with a red pulse at kick-off and a `GOAL` pop when Barça score.
+- **GitHub:** your contribution graph for the last 24 weeks and your current streak. After 18:00, if you haven't committed yet, it says so.
 - **Security news:** the latest from The Hacker News, with **Explain with Ada** for a plain-English summary and what to do about it.
 - **Ask Ada:** type a quick question and press Enter.
+- **Focus timer:** click the clock to start a 25-minute session. The pill counts down, music and news are hidden until it ends, then the pill says "Break time". Click the clock again (or right-click > Start or stop a focus timer) to stop early.
+- **Pill glow:** a soft outline around the closed pill breathes faster as the CPU gets busier, and turns amber when it's high.
 
 Ada is a local model running in [Ollama](https://ollama.com). Nothing you ask leaves your PC, and no accounts or API keys are needed anywhere.
 
@@ -73,6 +75,7 @@ GitHubUser=yourname
 | `AlbumAccent` | 1 = accent colour follows the album cover | 1 |
 | `AutoCollapse`, `AutoCollapseMs` | Close the panel this long after the mouse leaves | 1, 6000 |
 | `RefreshSeconds` | How often weather, news, match and GitHub refresh | 900 |
+| `FocusMinutes` | Length of a focus session | 25 |
 | `TeamId` | ESPN team id. The match card is written for FC Barcelona (83): the competitions it checks (La Liga, Champions League, Copa del Rey, Supercopa) and the "Barça" name live in `agent.ps1`, and the badge in `Dash.ini`. | 83 |
 
 ## How it works
@@ -91,7 +94,7 @@ Rainmeter (Dash.ini) ──runs──> Scripts\agent.ps1 ──writes──> dat
 |---|---|
 | `agent.ps1` | Every `RefreshSeconds`: weather ([Open-Meteo](https://open-meteo.com)), news ([The Hacker News](https://thehackernews.com) RSS), fixtures (ESPN), your public GitHub contributions (drawn to a PNG), and the status line. Weather and match sentences come straight from the data; Ollama turns the top headline into one plain sentence, four times a day. If a source is down, the last good value stays. |
 | `ask.ps1` | Sends your question, or the top headline for Explain, to Ollama on your PC. Answers are trimmed to fit their box. |
-| `live.ps1` | Match day only: from 10 minutes before kick-off until 5 hours after, the widget runs it once a minute for the live score. |
+| `live.ps1` | Match day only: from 10 minutes before kick-off until 5 hours after, the widget runs it once a minute for the live score and Barça's goal count (for the `GOAL` pop). |
 | `cover.ps1` | Picks a vivid accent colour from the album cover. |
 | `glass.ps1` | `GlassBlur=2` only: blurs the part of your wallpaper behind the widget. |
 
@@ -111,6 +114,7 @@ The scripts use Windows PowerShell 5.1, which comes with Windows. Rainmeter runs
 | "Nothing playing" while music plays | Check WebNowPlaying is listed in Rainmeter > About > **Plugins**, and for a browser, that the extension says "Connected". |
 | Ada can't reach Ollama | Run `ollama serve`, and check `ollama list` shows the model named in `OllamaModel`. The first answer after starting can take a minute while the model loads. |
 | Glass background out of place | It updates on refresh. After changing the wallpaper or moving the widget, right-click > **Refresh skin**. A slideshow or Spotlight wallpaper may show an older picture. |
+| Rainmeter uses more CPU than you'd like | The small animations redraw the widget about 15 times a second (around 8% of one CPU core here). To slow them down, raise the `66` (milliseconds per frame) in `ActionList1` and `ActionList6` of `[MeasureFx]` in `Dash.ini`. |
 | Panel goes off the screen edge | Move the pill towards the top centre: the panel grows to both sides of it. |
 
 ## License
