@@ -10,11 +10,13 @@ A desktop widget for Windows, built with [Rainmeter](https://www.rainmeter.net).
 ## What's in the panel
 
 - **Clock and weather**, plus a short status line: today's weather, the next match, and the top security story in one plain sentence. A faint animation behind the clock follows the weather (rain, snow, sun, cloud, fog, storm, night). It plays for a few seconds when you open the panel, then holds still to save CPU.
-- **System:** CPU, memory, disk, battery and network.
+- **Your next events** under the date, from your calendar's private iCal link (see `CalendarUrl`). From 30 minutes before, the pill says `Standup in 12m`.
+- **Weather details:** rain chance for the next 12 hours (small bars beside the temperature), sunrise and sunset, UV and air quality.
+- **System:** CPU, memory, free space on C: (amber under 20 GB, red under 10 GB), battery with time left or "charging", and network.
 - **Now playing:** title, artist, cover art and controls for Spotify, browser players and anything in the Windows media controls. The accent colour can follow the album cover, and small bars in the closed pill move with the music.
-- **Next match:** FC Barcelona's next fixture, recent form and last result. On match day the pill counts down (`Barça in 2h 14m`), then the card becomes a **live score** and the pill shows it too (e.g. `BAR 2–1 RSO · 67'`), with a red pulse at kick-off and a `GOAL` pop when Barça score.
-- **GitHub:** your contribution graph for the last 24 weeks and your current streak. After 18:00, if you haven't committed yet, it says so.
-- **Security news:** the latest from The Hacker News, with **Explain with Ada** for a plain-English summary and what to do about it.
+- **Next match:** FC Barcelona's next fixture, La Liga position and gap (`1st · +8`), recent form and last result. On match day the pill counts down (`Barça in 2h 14m`), then the card becomes a **live score** and the pill shows it too (e.g. `BAR 2–1 RSO · 67'`), with a red pulse at kick-off and a `GOAL` pop when Barça score.
+- **GitHub:** your contribution graph for the last 24 weeks and your current streak, plus the last CI run (✓ or ✗), your open pull requests and issues, and your stars. After 18:00, if you haven't committed yet, it says so.
+- **Security news:** the latest from The Hacker News, with **Explain with Ada** for a plain-English summary and what to do about it. When a story is about an actively exploited flaw ([CISA's list](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)) in software installed on your PC, a red line says so: `Affects you · Google Chrome 158`.
 - **Ask Ada:** type a quick question and press Enter.
 - **Focus timer:** click the clock to start a 25-minute session. The pill counts down, music and news are hidden until it ends, then the pill says "Break time". Click the clock again (or right-click > Start or stop a focus timer) to stop early.
 - **Ada notices you:** the first time you hover the pill each day it says good morning (or afternoon, or evening) with your streak. After 1 AM it reminds you it's late, at most every 30 minutes.
@@ -81,6 +83,7 @@ GitHubUser=yourname
 | `AutoCollapse`, `AutoCollapseMs` | Close the panel this long after the mouse leaves | 1, 6000 |
 | `RefreshSeconds` | How often weather, news, match and GitHub refresh | 900 |
 | `FocusMinutes` | Length of a focus session | 25 |
+| `CalendarUrl` | Private iCal link of your calendar (Google: Settings > your calendar > Secret address in iCal format; Outlook: Publish calendar > ICS). Put it in `Local.inc`: it gives read access to your calendar. | empty (no events shown) |
 | `TeamId` | ESPN team id. The match card is written for FC Barcelona (83): the competitions it checks (La Liga, Champions League, Copa del Rey, Supercopa) and the "Barça" name live in `agent.ps1`, and the badge in `Dash.ini`. | 83 |
 
 ## How it works
@@ -88,7 +91,7 @@ GitHubUser=yourname
 Rainmeter can't call web APIs well, so small PowerShell scripts do the networking and write plain text files that the skin reads.
 
 ```
-Rainmeter (Dash.ini) ──runs──> Scripts\agent.ps1 ──writes──> data\state.txt, match.txt, gh_*.png
+Rainmeter (Dash.ini) ──runs──> Scripts\agent.ps1 ──writes──> data\state.txt, match.txt, rain.txt, kev.txt, gh_*.png
                      ──runs──> Scripts\ask.ps1   ──writes──> data\answer.txt, explain.txt
                      ──runs──> Scripts\live.ps1  ──writes──> data\live.txt
                      ──runs──> Scripts\cover.ps1 ──writes──> data\accent.txt

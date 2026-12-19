@@ -35,5 +35,8 @@ AutoCollapseMs=6000
 ; ---- How often to refresh weather, news, match and GitHub (seconds) ----
 RefreshSeconds=900
 
+; ---- Calendar: your private iCal link (Google: Settings > Secret address in iCal format). Put it in Local.inc, not here. ----
+CalendarUrl=
+
 ; ---- Focus timer length in minutes (click the clock in the open panel to start or stop) ----
 FocusMinutes=25

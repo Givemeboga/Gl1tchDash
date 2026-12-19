@@ -11,7 +11,8 @@ param(
     [string]$GitHubUser = 'octocat',
     [int]$TeamId = 83,
     [string]$Model = 'qwen3:8b',
-    [string]$OllamaUrl = 'http://localhost:11434'
+    [string]$OllamaUrl = 'http://localhost:11434',
+    [string]$CalendarUrl = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -61,6 +62,7 @@ $state = [ordered]@{
     n1_title = 'Security news unavailable'; n1_link = 'https://thehackernews.com'; n1_meta = ''; n1_tag = ''
     n2_title = ''; n2_link = 'https://thehackernews.com'; n2_meta = ''
     gh_file = ''; gh_streak = '0'; gh_today = '0'
+    wx_line = ''; cal_line = ''; cal_title = ''; cal_kick = '0'; gh_stat = ''; gh_ci = 'none'; n1_aff = ''; n2_aff = ''; m_table = ''
 }
 $statePath = Join-Path $DataDir 'state.txt'
 if (Test-Path $statePath) {
@@ -75,7 +77,7 @@ if (Test-Path $statePath) {
 
 # ---------------------------------------------------------------- weather
 try {
-    $u = 'https://api.open-meteo.com/v1/forecast?latitude={0}&longitude={1}&current=temperature_2m,weather_code,is_day&daily=temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=1' -f `
+    $u = 'https://api.open-meteo.com/v1/forecast?latitude={0}&longitude={1}&current=temperature_2m,weather_code,is_day&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=2' -f `
         $Lat.ToString($Inv), $Lon.ToString($Inv)
     $w = Get-Json $u
     $code = [int]$w.current.weather_code
@@ -93,6 +95,25 @@ try {
     $state.cond = $cond
     $state.icon = $icon
     $state.hilo = 'H {0}° L {1}°' -f [math]::Round([double]$w.daily.temperature_2m_max[0]), [math]::Round([double]$w.daily.temperature_2m_min[0])
+    # Rain chance for the next 12 hours (data\rain.txt feeds the bars), sunrise/sunset, UV and air quality.
+    $hourKey = (Get-Date).ToString('yyyy-MM-ddTHH:00', $Inv)
+    $hi0 = [array]::IndexOf([string[]]@($w.hourly.time), $hourKey)
+    $wx = @()
+    if ($hi0 -ge 0) {
+        $rain = @(); for ($k = 0; $k -lt 12; $k++) { $v = $w.hourly.precipitation_probability[$hi0 + $k]; $rain += $(if ($null -eq $v) { 0 } else { [int]$v }) }
+        Write-Utf8 (Join-Path $DataDir 'rain.txt') ('r=' + ($rain -join ',') + "`r`n")
+        $first = -1; for ($k = 0; $k -lt 12; $k++) { if ($rain[$k] -ge 50) { $first = $k; break } }
+        if ($first -eq 0) { $wx += 'Rain likely now' } elseif ($first -gt 0) { $wx += 'Rain at ' + (Get-Date).Date.AddHours((Get-Date).Hour + $first).ToString('h tt', $Inv) }
+    }
+    $sr = [datetime]::Parse($w.daily.sunrise[0], $Inv); $ss = [datetime]::Parse($w.daily.sunset[0], $Inv)
+    $wx += '↑ ' + $sr.ToString('h:mm', $Inv) + ' ↓ ' + $ss.ToString('h:mm', $Inv)
+    $wx += 'UV ' + [math]::Round([double]$w.daily.uv_index_max[0])
+    try {
+        $aq = Get-Json ('https://air-quality-api.open-meteo.com/v1/air-quality?latitude={0}&longitude={1}&current=european_aqi' -f $Lat.ToString($Inv), $Lon.ToString($Inv))
+        $a = [double]$aq.current.european_aqi
+        $wx += 'Air ' + $(if ($a -le 20) { 'good' } elseif ($a -le 40) { 'fair' } elseif ($a -le 60) { 'moderate' } elseif ($a -le 80) { 'poor' } else { 'very poor' })
+    } catch { }
+    $state.wx_line = $wx -join ' · '
 } catch { }
 
 # ---------------------------------------------------------------- security news
@@ -263,6 +284,195 @@ try {
         # Keep the previous image too: Rainmeter still shows it until it re-reads state.txt.
         Get-ChildItem -Path $DataDir -Filter 'gh_*.png' | Where-Object { $_.Name -ne $name -and $_.Name -ne $state.gh_file } | Remove-Item -Force -ErrorAction SilentlyContinue
         $state.gh_file = $name
+    }
+} catch { }
+
+# ---------------------------------------------------------------- GitHub status (public API, no token)
+try {
+    $gh = @{ 'User-Agent' = $UA; 'Accept' = 'application/vnd.github+json' }
+    $repos = @((Invoke-RestMethod -Uri "https://api.github.com/users/$GitHubUser/repos?per_page=100&sort=pushed" -Headers $gh -TimeoutSec 20) | ForEach-Object { $_ })   # 5.1 returns a JSON array as one object
+    $stars = 0; foreach ($r in $repos) { $stars += [int]$r.stargazers_count }
+    $prs = [int](Invoke-RestMethod -Uri "https://api.github.com/search/issues?q=author:$GitHubUser+type:pr+state:open&per_page=1" -Headers $gh -TimeoutSec 20).total_count
+    $iss = [int](Invoke-RestMethod -Uri "https://api.github.com/search/issues?q=user:$GitHubUser+type:issue+state:open&per_page=1" -Headers $gh -TimeoutSec 20).total_count
+    $bits = @(); $ci = 'none'
+    $lastRepo = $repos | Where-Object { -not $_.fork } | Select-Object -First 1
+    if ($lastRepo) {
+        try {
+            $run = @((Invoke-RestMethod -Uri "https://api.github.com/repos/$GitHubUser/$($lastRepo.name)/actions/runs?per_page=1" -Headers $gh -TimeoutSec 20).workflow_runs) | Select-Object -First 1
+            if ($run) {
+                if ($run.status -ne 'completed') { $ci = 'run'; $bits += 'CI …' }
+                elseif ($run.conclusion -eq 'success') { $ci = 'ok'; $bits += 'CI ✓' }
+                elseif ($run.conclusion -in 'failure', 'timed_out', 'startup_failure') { $ci = 'fail'; $bits += 'CI ✗' }
+            }
+        } catch { }
+    }
+    $bits += $(if ($prs -eq 1) { '1 PR' } else { "$prs PRs" })
+    $bits += $(if ($iss -eq 1) { '1 issue' } else { "$iss issues" })
+    $bits += "★ $stars"
+    $state.gh_stat = $bits -join ' · '
+    $state.gh_ci = $ci
+} catch { }
+
+# ---------------------------------------------------------------- does a news story affect this PC?
+# CISA's list of actively exploited flaws (cached as cve|vendor|product, refreshed twice a day),
+# matched against the news titles, then against the programs Windows lists as installed.
+try {
+    $kevPath = Join-Path $DataDir 'kev.txt'
+    if (-not (Test-Path $kevPath) -or ((Get-Date) - (Get-Item $kevPath).LastWriteTime).TotalHours -gt 12) {
+        try {
+            $raw = (Invoke-WebRequest -Uri 'https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json' -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 30).Content
+            $sbK = New-Object Text.StringBuilder
+            foreach ($m in [regex]::Matches($raw, '"cveID":\s*"([^"]+)",\s*"vendorProject":\s*"([^"]*)",\s*"product":\s*"([^"]*)"')) {
+                [void]$sbK.Append($m.Groups[1].Value).Append('|').Append($m.Groups[2].Value).Append('|').Append($m.Groups[3].Value).Append("`n")
+            }
+            if ($sbK.Length -gt 1000) { Write-Utf8 $kevPath $sbK.ToString() }
+        } catch { }
+    }
+    $state.n1_aff = ''; $state.n2_aff = ''
+    if (Test-Path $kevPath) {
+        $kev = @{}; $products = @{}
+        foreach ($line in [IO.File]::ReadAllLines($kevPath)) {
+            $p = $line.Split('|'); if ($p.Count -lt 3) { continue }
+            $kev[$p[0]] = $p
+            if ($p[2].Length -ge 4 -and $p[2] -notmatch '(?i)^(multiple|unknown)') { $products[$p[2]] = $p[1] }
+        }
+        $installed = $null
+        foreach ($nk in 'n1', 'n2') {
+            $title = [string]$state["$($nk)_title"]
+            if (-not $title) { continue }
+            $prod = ''
+            $cve = [regex]::Match($title, 'CVE-\d{4}-\d{4,}')
+            if ($cve.Success -and $kev.ContainsKey($cve.Value)) { $prod = $kev[$cve.Value][2] }
+            elseif ($title -match '(?i)exploit|zero-day|0-day|in the wild|under attack') {
+                foreach ($pn in ($products.Keys | Sort-Object Length -Descending)) {
+                    if ($title -match ('(?i)\b' + [regex]::Escape($pn) + '\b')) { $prod = $pn; break }
+                }
+                if (-not $prod -and $title -match '(?i)\bChrome\b') { $prod = 'Chrome' }
+            }
+            if (-not $prod) { continue }
+            if ($prod -match '(?i)^Windows') {
+                $os = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue)
+                $state["$($nk)_aff"] = $(if ([int]$os.CurrentBuildNumber -ge 22000) { 'Windows 11' } else { 'Windows 10' }); continue
+            }
+            if ($null -eq $installed) {
+                $installed = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
+                    Where-Object { $_.DisplayName } | Select-Object DisplayName, DisplayVersion)
+            }
+            $terms = @($prod)
+            if ($prod -match '(?i)chrom') { $terms = 'Google Chrome', 'Microsoft Edge', 'Brave', 'Opera', 'Vivaldi' }
+            $hit = $null
+            foreach ($term in $terms) {
+                $hit = $installed | Where-Object { $_.DisplayName -match ('(?i)\b' + [regex]::Escape($term) + '\b') } | Select-Object -First 1
+                if ($hit) { break }
+            }
+            if ($hit) {
+                $name = (($hit.DisplayName -replace '\s*\(.*?\)', '') -replace '\s+\d[\d.]*$', '').Trim()
+                $ver = ([string]$hit.DisplayVersion -split '\.')[0]
+                $txt = $(if ($ver -and $name -notmatch [regex]::Escape($ver)) { "$name $ver" } else { $name })
+                if ($txt.Length -gt 30) { $txt = $txt.Substring(0, 30).Trim() }
+                $state["$($nk)_aff"] = $txt
+            }
+        }
+    }
+} catch { }
+
+# ---------------------------------------------------------------- calendar (private iCal link in Local.inc)
+function Read-IcsTime([string]$prop, [string]$val) {
+    $tzid = [regex]::Match($prop, 'TZID=([^;:]+)')
+    if ($val -match '^\d{8}$') { return $null }   # all-day: not shown
+    $dt = [datetime]::ParseExact(($val -replace 'Z$', ''), 'yyyyMMddTHHmmss', $Inv)
+    if ($val.EndsWith('Z')) { return [DateTime]::SpecifyKind($dt, 'Utc').ToLocalTime() }
+    if ($tzid.Success) {
+        try { $tz = [TimeZoneInfo]::FindSystemTimeZoneById($tzid.Groups[1].Value.Trim('"')); return [TimeZoneInfo]::ConvertTime($dt, $tz, [TimeZoneInfo]::Local) } catch { }
+    }
+    return $dt
+}
+if ($CalendarUrl) {
+    try {
+        $url = $CalendarUrl -replace '^webcal://', 'https://'
+        $ics = (Invoke-WebRequest -Uri $url -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 20).Content
+        if ($ics -is [byte[]]) { $ics = [Text.Encoding]::UTF8.GetString($ics) }
+        $ics = $ics -replace '\r?\n[ \t]', ''
+        $now = Get-Date; $horizon = $now.AddDays(7)
+        $occ = New-Object Collections.ArrayList
+        $moved = @{}
+        foreach ($ev in [regex]::Matches($ics, '(?s)BEGIN:VEVENT(.*?)END:VEVENT')) {
+            $p = @{}
+            foreach ($l in ($ev.Groups[1].Value -split '\r?\n')) {
+                $m = [regex]::Match($l, '^([A-Z-]+)((?:;[^:]*)?):(.*)$')
+                if ($m.Success) { $k = $m.Groups[1].Value; if ($k -eq 'EXDATE') { $p['EXDATE'] += @(, @($m.Groups[2].Value, $m.Groups[3].Value)) } elseif (-not $p.ContainsKey($k)) { $p[$k] = @($m.Groups[2].Value, $m.Groups[3].Value) } }
+            }
+            if (-not $p.DTSTART -or ($p.STATUS -and $p.STATUS[1] -eq 'CANCELLED')) { continue }
+            $start = Read-IcsTime $p.DTSTART[0] $p.DTSTART[1]
+            if (-not $start) { continue }
+            $title = (Clean (([string]$p.SUMMARY[1]) -replace '\\,', ',' -replace '\\;', ';' -replace '\\n', ' '))
+            if (-not $title) { $title = 'Event' }
+            $uid = [string]$p.UID[1]
+            if ($p['RECURRENCE-ID']) {
+                $rid = Read-IcsTime $p['RECURRENCE-ID'][0] $p['RECURRENCE-ID'][1]
+                if ($rid) { $moved["$uid|$($rid.ToString('s'))"] = 1 }
+            }
+            $ex = @{}
+            foreach ($e in @($p['EXDATE'])) { if ($e) { foreach ($v in $e[1].Split(',')) { $t = Read-IcsTime $e[0] $v; if ($t) { $ex[$t.ToString('s')] = 1 } } } }
+            $times = @()
+            if ($p.RRULE -and -not $p['RECURRENCE-ID']) {
+                $r = @{}; foreach ($kv in $p.RRULE[1].Split(';')) { $a = $kv.Split('='); if ($a.Count -eq 2) { $r[$a[0]] = $a[1] } }
+                $iv = 1; if ($r.INTERVAL) { $iv = [int]$r.INTERVAL }
+                $until = $horizon
+                if ($r.UNTIL) { $u2 = Read-IcsTime '' ($r.UNTIL -replace '^(\d{8})$', '${1}T235959'); if ($u2 -and $u2 -lt $until) { $until = $u2 } }
+                $count = 0; if ($r['COUNT']) { $count = [int]$r['COUNT'] }   # not $r.COUNT: that is the hashtable's size
+                $n = 0; $made = 0
+                $days = @(); if ($r.BYDAY) { $map = @{ SU = 0; MO = 1; TU = 2; WE = 3; TH = 4; FR = 5; SA = 6 }; foreach ($d in $r.BYDAY.Split(',')) { $c = $d -replace '^[+-]?\d+', ''; if ($map.ContainsKey($c)) { $days += $map[$c] } } }
+                while ($n -lt 3000) {
+                    $base = switch ($r.FREQ) { 'DAILY' { $start.AddDays($n * $iv) } 'WEEKLY' { $start.AddDays(7 * $n * $iv) } 'MONTHLY' { $start.AddMonths($n * $iv) } 'YEARLY' { $start.AddYears($n * $iv) } default { $null } }
+                    if (-not $base -or $base -gt $until) { break }
+                    $cands = @($base)
+                    if ($r.FREQ -eq 'WEEKLY' -and $days.Count) { $wk = $base.AddDays(-[int]$base.DayOfWeek); $cands = $days | Sort-Object | ForEach-Object { $wk.AddDays($_) } | Where-Object { $_ -ge $start } }
+                    foreach ($c in $cands) { if ($c -le $until -and ($count -eq 0 -or $made -lt $count)) { $made++; $times += $c } }
+                    if ($count -and $made -ge $count) { break }
+                    $n++
+                }
+            } else { $times = @($start) }
+            foreach ($t in $times) {
+                if ($t -gt $now -and $t -lt $horizon -and -not $ex.ContainsKey($t.ToString('s'))) { [void]$occ.Add([pscustomobject]@{ T = $t; Title = $title; Key = "$uid|$($t.ToString('s'))"; Override = [bool]$p['RECURRENCE-ID'] }) }
+            }
+        }
+        $next = @($occ | Where-Object { $_.Override -or -not $moved.ContainsKey($_.Key) } | Sort-Object T | Select-Object -First 2)
+        $state.cal_line = ''; $state.cal_title = ''; $state.cal_kick = '0'
+        if ($next.Count) {
+            $fmt = {
+                param($o)
+                $tt = $o.T.ToString('h:mm tt', $Inv)
+                $dd = ($o.T.Date - $now.Date).Days
+                $when = $(if ($dd -eq 0) { $tt } elseif ($dd -eq 1) { "tomorrow $tt" } else { $o.T.ToString('ddd ', $Inv) + $tt })
+                $tl = $o.Title; if ($tl.Length -gt 26) { $tl = $tl.Substring(0, 25).Trim() + '…' }
+                "$tl $when"
+            }
+            $line = & $fmt $next[0]
+            if ($next.Count -gt 1) { $line += ' · then ' + (& $fmt $next[1]) }
+            $state.cal_line = $line
+            $tl0 = $next[0].Title; if ($tl0.Length -gt 18) { $tl0 = $tl0.Substring(0, 17).Trim() + '…' }
+            $state.cal_title = $tl0
+            $state.cal_kick = [string][int64]($next[0].T - (New-Object DateTime 1601, 1, 1)).TotalSeconds
+        }
+    } catch { }
+} else { $state.cal_line = ''; $state.cal_title = ''; $state.cal_kick = '0' }
+
+# ---------------------------------------------------------------- La Liga table
+try {
+    $st = Get-Json 'https://site.api.espn.com/apis/v2/sports/soccer/esp.1/standings'
+    $rows = @()
+    foreach ($e in @($st.children[0].standings.entries)) {
+        $rk = 0; $pt = 0
+        foreach ($s in $e.stats) { if ($s.name -eq 'rank') { $rk = [int]$s.value } elseif ($s.name -eq 'points') { $pt = [int]$s.value } }
+        $rows += [pscustomobject]@{ Id = [string]$e.team.id; Rank = $rk; Pts = $pt }
+    }
+    $me = $rows | Where-Object { $_.Id -eq [string]$TeamId } | Select-Object -First 1
+    if ($me -and $me.Rank -gt 0) {
+        $ord = switch ($me.Rank) { 1 { '1st' } 2 { '2nd' } 3 { '3rd' } default { "$($me.Rank)th" } }
+        if ($me.Rank -eq 1) { $other = $rows | Where-Object { $_.Rank -eq 2 } | Select-Object -First 1; $gap = $(if ($other) { '+' + ($me.Pts - $other.Pts) } else { '' }) }
+        else { $other = $rows | Where-Object { $_.Rank -eq 1 } | Select-Object -First 1; $gap = $(if ($other) { '-' + ($other.Pts - $me.Pts) } else { '' }) }
+        $state.m_table = $(if ($gap) { "$ord · $gap" } else { "$ord · $($me.Pts) pts" })
     }
 } catch { }
 
