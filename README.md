@@ -30,6 +30,10 @@ Ada is a local model running in [Ollama](https://ollama.com). Nothing you ask le
 
 Click the top of the panel to close it. It also closes by itself a few seconds after the mouse leaves.
 
+Most parts are clickable: the weather opens the full forecast, CPU and memory open Task Manager, disk, battery and network open their Windows settings, the match opens it on ESPN, your next event opens your calendar, and the GitHub line opens your pull requests.
+
+If the widget can't reach the internet for a while, the footer turns amber ("Offline · last data 10:45 AM") and the weather says "as of" with the time it was fetched, so old data never looks current.
+
 ## Install
 
 1. Install **Rainmeter 4.5 or newer** from https://www.rainmeter.net.
@@ -39,7 +43,7 @@ Click the top of the panel to close it. It also closes by itself a few seconds a
    ```
    (or download the ZIP and extract it there).
 3. Right-click the Rainmeter tray icon > **Refresh all**, then **Skins > Gl1tchDash > Dash > Dash.ini**.
-4. Set your location (see [Settings](#settings)), then right-click the widget > **Refresh skin**.
+4. Set your location (see [Settings](#settings)), then right-click the widget > **Restart widget (safe refresh)**.
 5. Drag the pill to the top centre of the screen. The panel opens from the pill's centre, outwards and down.
 
 The first data refresh takes a few seconds. Until then you'll see "Loading…".
@@ -60,7 +64,9 @@ Without them: music shows "Nothing playing", the status line shows only weather 
 
 ## Settings
 
-Defaults are in `@Resources\Variables.inc`. Put your own values in **`@Resources\Local.inc`**: anything there overrides the defaults, and git ignores the file, so your location never ends up in a commit. Right-click the widget > **Edit settings** opens it. Save, then right-click > **Refresh skin**.
+The easiest way: open the panel and click the **gear** at the bottom right. There you can type your city (press Enter and it finds the coordinates, e.g. "Paris, France"), your GitHub user and calendar link, and pick the theme, how soon the panel closes by itself and how long a focus session lasts. Changes apply right away and are saved to `Local.inc`. **Done** goes back to the normal view.
+
+Defaults are in `@Resources\Variables.inc`. Put your own values in **`@Resources\Local.inc`**: anything there overrides the defaults, and git ignores the file, so your location never ends up in a commit. Right-click the widget > **Edit settings** opens it. Save, then right-click > **Restart widget (safe refresh)**. Use it instead of Rainmeter's own Refresh skin: with WebNowPlaying, a refresh can crash Rainmeter while a browser has media open, and a restart doesn't.
 
 The file is created on first run. A typical one:
 
@@ -103,6 +109,7 @@ Rainmeter (Dash.ini) ──runs──> Scripts\agent.ps1 ──writes──> dat
 | `agent.ps1` | Every `RefreshSeconds`: weather ([Open-Meteo](https://open-meteo.com)), news ([The Hacker News](https://thehackernews.com) RSS), fixtures (ESPN), your public GitHub contributions (drawn to a PNG), and the status line. Weather and match sentences come straight from the data; Ollama turns the top headline into one plain sentence, four times a day. If a source is down, the last good value stays. |
 | `ask.ps1` | Sends your question, or the top headline for Explain, to Ollama on your PC. Answers are trimmed to fit their box. |
 | `live.ps1` | Match day only: from 10 minutes before kick-off until 5 hours after, the widget runs it once a minute for the live score and Barça's goal count (for the `GOAL` pop). |
+| `geo.ps1` | Settings view: looks up a city name with [Open-Meteo geocoding](https://open-meteo.com/en/docs/geocoding-api) and returns its coordinates. |
 | `cover.ps1` | Finds the cover picture (downloading the thumbnail when the player only gives a web address, as YouTube does) and picks a vivid accent colour from it. |
 | `glass.ps1` | `GlassBlur=2` only: blurs the part of your wallpaper behind the widget. |
 
@@ -121,7 +128,7 @@ The scripts use Windows PowerShell 5.1, which comes with Windows. Rainmeter runs
 | Blank sections | Right-click > **Refresh data now**, then look in `@Resources\data\state.txt`. Errors show in Rainmeter > **About** > **Log**. |
 | "Nothing playing" while music plays | Check WebNowPlaying is listed in Rainmeter > About > **Plugins**, and for a browser, that the extension says "Connected". |
 | Ada can't reach Ollama | Run `ollama serve`, and check `ollama list` shows the model named in `OllamaModel`. The first answer after starting can take a minute while the model loads. |
-| Glass background out of place | It updates on refresh. After changing the wallpaper or moving the widget, right-click > **Refresh skin**. A slideshow or Spotlight wallpaper may show an older picture. |
+| Glass background out of place | It updates on refresh. After changing the wallpaper or moving the widget, right-click > **Restart widget (safe refresh)**. A slideshow or Spotlight wallpaper may show an older picture. |
 | Rainmeter uses more CPU than you'd like | The closed pill animates at 8 frames a second (15 while music plays, for the bars), and the weather animation in the open panel plays for 10 seconds after opening, then holds still. That's about 2–6% of one CPU core here. To slow the pill down, raise `FxMs` in `[Variables]` and the `66` in `[MeasureFx]` of `Dash.ini`. |
 | Panel goes off the screen edge | Move the pill towards the top centre: the panel grows to both sides of it. |
 

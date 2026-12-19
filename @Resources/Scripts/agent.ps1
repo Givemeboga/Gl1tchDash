@@ -22,7 +22,7 @@ $Inv = [Globalization.CultureInfo]::InvariantCulture
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
 # Rainmeter's !WriteKeyValue can't create a file, so the files it writes to must exist first.
 # stats.inc is included by Dash.ini; the skin counts music minutes and finished focus sessions in it.
-foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`n"))) {
+foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`n"), @('geo.ini', "[Geo]`r`nQ=`r`n"))) {
     $iniPath = Join-Path $DataDir $ini[0]
     if (-not (Test-Path $iniPath)) { [IO.File]::WriteAllText($iniPath, $ini[1], (New-Object Text.UnicodeEncoding $false, $true)) }
 }
@@ -46,6 +46,9 @@ function Write-Utf8([string]$Path, [string]$Text) {
     [IO.File]::WriteAllText($tmp, $Text, (New-Object Text.UTF8Encoding $false))
     Move-Item -Path $tmp -Destination $Path -Force
 }
+# Seconds since 1601 in local time: the scale of a Rainmeter Time measure.
+function Stamp { return [string][int64]((Get-Date) - (New-Object DateTime 1601, 1, 1)).TotalSeconds }
+$netOk = $false
 function Age([datetime]$When) {
     $d = (Get-Date) - $When
     if ($d.TotalMinutes -lt 60) { return ('{0}m' -f [math]::Max(1, [int]$d.TotalMinutes)) }
@@ -63,6 +66,7 @@ $state = [ordered]@{
     n2_title = ''; n2_link = 'https://thehackernews.com'; n2_meta = ''
     gh_file = ''; gh_streak = '0'; gh_today = '0'
     wx_line = ''; cal_line = ''; cal_title = ''; cal_kick = '0'; gh_stat = ''; gh_ci = 'none'; n1_aff = ''; n2_aff = ''; m_table = ''
+    net_at = '0'; net_time = ''; wx_at = '0'; wx_time = ''; m_link = ''; cal_link = ''
 }
 $statePath = Join-Path $DataDir 'state.txt'
 if (Test-Path $statePath) {
@@ -114,6 +118,7 @@ try {
         $wx += 'Air ' + $(if ($a -le 20) { 'good' } elseif ($a -le 40) { 'fair' } elseif ($a -le 60) { 'moderate' } elseif ($a -le 80) { 'poor' } else { 'very poor' })
     } catch { }
     $state.wx_line = $wx -join ' · '
+    $state.wx_at = Stamp; $state.wx_time = (Get-Date).ToString('h:mm tt', $Inv); $netOk = $true
 } catch { }
 
 # ---------------------------------------------------------------- security news
@@ -196,6 +201,7 @@ try {
         if ($venue) { $state.m_comp = "$comp · $venue" } else { $state.m_comp = $comp }
         # For live.ps1 and the skin's live window. kick = local seconds since 1601, the same scale as a Rainmeter Time measure.
         $kickSec = [int64]($kick - (New-Object DateTime 1601, 1, 1)).TotalSeconds
+        $state.m_link = "https://www.espn.com/soccer/match/_/gameId/$($next.id)"
         Write-Utf8 (Join-Path $DataDir 'match.txt') ("id=$($next.id)`r`nleague=$($next._lg)`r`nkick=$kickSec`r`n")
     }
     $done = $past | Where-Object {
@@ -311,6 +317,7 @@ try {
     $bits += "★ $stars"
     $state.gh_stat = $bits -join ' · '
     $state.gh_ci = $ci
+    $netOk = $true
 } catch { }
 
 # ---------------------------------------------------------------- does a news story affect this PC?
@@ -390,6 +397,8 @@ function Read-IcsTime([string]$prop, [string]$val) {
 if ($CalendarUrl) {
     try {
         $url = $CalendarUrl -replace '^webcal://', 'https://'
+        $host2 = ([uri]$url).Host
+        $state.cal_link = $(if ($host2 -match 'google') { 'https://calendar.google.com/' } elseif ($host2 -match 'office365|office\.com|outlook\.office') { 'https://outlook.office.com/calendar/' } elseif ($host2 -match 'outlook|live\.com|hotmail') { 'https://outlook.live.com/calendar/' } elseif ($host2 -match 'icloud') { 'https://www.icloud.com/calendar/' } elseif ($host2) { "https://$host2/" } else { '' })
         $ics = (Invoke-WebRequest -Uri $url -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 20).Content
         if ($ics -is [byte[]]) { $ics = [Text.Encoding]::UTF8.GetString($ics) }
         $ics = $ics -replace '\r?\n[ \t]', ''
@@ -595,6 +604,8 @@ try {
 } catch { }
 
 # ---------------------------------------------------------------- write
+# net_at: last run where a web source answered; the widget warns when it gets old (offline).
+if ($netOk) { $state.net_at = Stamp; $state.net_time = (Get-Date).ToString('h:mm tt', $Inv) }
 $state.updated = (Get-Date).ToString('h:mm tt', $Inv)
 $sb = New-Object Text.StringBuilder
 foreach ($k in $state.Keys) { [void]$sb.Append($k).Append('=').Append((Clean ([string]$state[$k]))).Append("`r`n") }
