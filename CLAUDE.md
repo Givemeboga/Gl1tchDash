@@ -10,7 +10,7 @@ Rainmeter desktop widget for Windows. A collapsed pill that opens (ActionTimer a
 - `@Resources/Scripts/*.ps1`: do all networking, because Rainmeter can't call web APIs well. Started by RunCommand measures in Dash.ini (`MeasureAgent`, `MeasureAskRun`, `MeasureExplainRun`, `MeasureCoverRun`); Dash.ini reads their output with WebParser `file://` measures.
   - `agent.ps1`: Open-Meteo, The Hacker News RSS, ESPN fixtures, GitHub contributions (draws `data/gh_<timestamp>.png`), status line (cached per part of day in `data/morning.txt`). Writes `data/state.txt` as key=value lines in a fixed order that must match the RegExp in `[MeasureState]`. Runs every `RefreshSeconds`.
   - `ask.ps1 -Mode ask|explain`: Ollama `/api/generate`. Ask reads `Q` from `data/ask.ini` (written by the InputText plugin's `!WriteKeyValue`, UTF-16) and writes `data/answer.txt`. Explain uses `n1_title` from state.txt and writes `data/explain.txt`.
-  - `cover.ps1`: accent colour from the album cover path in `data/cover.ini`, writes `data/accent.txt` (`dark=r,g,b` / `light=r,g,b`).
+  - `cover.ps1`: picks the now-playing picture and an accent colour from it. Reads `Path` (plugin's local cover) and `Src` (its web address) from `data/cover.ini`; when Path is empty it downloads Src to `data/art_*` (keeps the 3 newest). Writes `data/accent.txt` (`dark=r,g,b` / `light=r,g,b` / `art=<file>`); `[MeasureArtImg]` (StringIndex 3) feeds `MeterArt`. Why: since 2026-12-19 YouTube comes through the WNP browser extension with a `.webp` thumbnail, and WNP alpha.4 then returns an empty Cover. `[MeasureWNPCoverSrc]` (PlayerType=CoverSrc) rewrites ytimg URLs to `vi/<id>/mqdefault.jpg`. A WebParser `Download=1` measure was tried first and never fetched anything (no log line, even with Debug=1).
   - `glass.ps1 -Enabled -CenterX -Top -ScreenW -ScreenH -Width -Height`: for `GlassBlur=2`, crops the wallpaper area behind the widget (760×720, centred, from the top), blurs it, writes `data/glass_<time>.png` + `data/glass.txt` (`file=`, `sig=`). Skips the work when the sig (wallpaper, mtime, style, screen, position, size) is unchanged. Started by `MeasureGlassRun` (from `MeasureGlassMode` on refresh, and after every `MeasureAgent` run).
   - `live.ps1 -DataDir -TeamId [-EventId -League]`: ESPN `soccer/<league>/summary?event=<id>`, writes `data/live.txt` (state=pre|in|half|post|none, label, title, when, pill). Keeps the last file on a network error. `-EventId/-League` override match.txt for testing.
 - `@Resources/data/`: generated files only (git-ignored).
@@ -83,7 +83,7 @@ Left to do / not verified:
 - Explain not yet clicked through in the widget itself (script works standalone).
 - Auto-collapse: not verified.
 
-- **Refreshing the skin while music plays can crash Rainmeter**: WebNowPlaying 3.0.0-alpha.4 faulted (c0000409, after a .NET c0000005) on `!Refresh` twice, both times with media playing. Restart Rainmeter from the user's terminal. Prefer `!SetOption` for live changes when music is on.
+- **Refreshing the skin while music plays can crash Rainmeter**: WebNowPlaying 3.0.0-alpha.4 faulted (c0000409, after a .NET c0000005) on `!Refresh` three times, every time with media playing. To reload with music on, `!Quit` Rainmeter and start it from the user's terminal instead (a fresh start doesn't crash). Prefer `!SetOption` for live changes when music is on.
 
 ## Extras added 2026-12-19 (user asked for features 1, 2, 3, 8, 9, 10)
 

@@ -95,7 +95,7 @@ Rainmeter (Dash.ini) ──runs──> Scripts\agent.ps1 ──writes──> dat
 | `agent.ps1` | Every `RefreshSeconds`: weather ([Open-Meteo](https://open-meteo.com)), news ([The Hacker News](https://thehackernews.com) RSS), fixtures (ESPN), your public GitHub contributions (drawn to a PNG), and the status line. Weather and match sentences come straight from the data; Ollama turns the top headline into one plain sentence, four times a day. If a source is down, the last good value stays. |
 | `ask.ps1` | Sends your question, or the top headline for Explain, to Ollama on your PC. Answers are trimmed to fit their box. |
 | `live.ps1` | Match day only: from 10 minutes before kick-off until 5 hours after, the widget runs it once a minute for the live score and Barça's goal count (for the `GOAL` pop). |
-| `cover.ps1` | Picks a vivid accent colour from the album cover. |
+| `cover.ps1` | Finds the cover picture (downloading the thumbnail when the player only gives a web address, as YouTube does) and picks a vivid accent colour from it. |
 | `glass.ps1` | `GlassBlur=2` only: blurs the part of your wallpaper behind the widget. |
 
 The scripts use Windows PowerShell 5.1, which comes with Windows. Rainmeter runs them hidden with `-ExecutionPolicy Bypass` for that one call, so your system policy isn't changed. Generated files go to `@Resources\data\`, which git ignores.
