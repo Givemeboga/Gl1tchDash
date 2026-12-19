@@ -14,7 +14,7 @@ Rainmeter desktop widget for Windows. A collapsed pill that opens (ActionTimer a
   - `glass.ps1 -Enabled -CenterX -Top -ScreenW -ScreenH -Width -Height`: for `GlassBlur=2`, crops the wallpaper area behind the widget (760×720, centred, from the top), blurs it, writes `data/glass_<time>.png` + `data/glass.txt` (`file=`, `sig=`). Skips the work when the sig (wallpaper, mtime, style, screen, position, size) is unchanged. Started by `MeasureGlassRun` (from `MeasureGlassMode` on refresh, and after every `MeasureAgent` run).
   - `team.ps1 -DataDir`: settings team search, reads `data/team.ini` Q, searches ESPN `/teams` in 20 leagues (accent-insensitive), writes `data/team.txt` (ok/id/name/abbr/league/r1..b2/label). Id 83 is special-cased to Barça / FCB / 0,77,152 + 165,0,68 (ESPN says red/gold).
   - `geo.ps1 -DataDir`: settings view city lookup (Open-Meteo geocoding), reads `data/geo.ini` Q, writes `data/geo.txt`.
-  - `live.ps1 -DataDir -TeamId [-EventId -League]`: ESPN `soccer/<league>/summary?event=<id>`, writes `data/live.txt` (state=pre|in|half|post|none, label, title, when, pill). Keeps the last file on a network error. `-EventId/-League` override match.txt for testing.
+  - `live.ps1 -DataDir -TeamId -TeamName -Ink [-EventId -League]`: ESPN `soccer/<league>/summary?event=<id>`, writes `data/live.txt` (state, label, title, when, pill, bar, s1, s2, tip, tl, aid, ak, at; order must match `[MeasureLive]`'s RegExp) and `data/tl_<time>.png` (timeline). Keeps the last file on a network error. `-EventId/-League` override match.txt for testing (any past event id works, handy for trying it out).
 - `@Resources/data/`: generated files only (git-ignored).
 
 ## Git
@@ -179,3 +179,12 @@ Left to do / not verified:
 - Verified on screen: all of the above incl. a faked long title and faked offline state; log clean except the one-off RegExp -8 on the first load after a state.txt key is added.
 - The user switched to the dark theme themselves at 20:23 (Local.inc `ThemeCode=1`); not a bug.
 - `docs/panel.png` in the README still shows the old design.
+
+## Live match details (2026-12-19, user approved `data/mockup-live.html`)
+
+- live.ps1 reads goals, cards, subs and penalty misses from `keyEvents`, and VAR + penalty awards from `commentary` ("Delay in match (Team). VAR checking.", "VAR Decision: ...", "Penalty <Team>. ..."), sorted by clock seconds. Own goals are tagged by ESPN with the team that benefits. Commentary team names can differ from displayName ("Racing de Santander"), so `Team-Of` matches by prefix.
+- `when` = clock + latest big moment (goal/red/VAR/penalty; a yellow only if nothing bigger in the 5 minutes before; subs never). MeterMatchWhen colours the kind word with InlineSetting (`· (Red card)` etc.); MeterMatchTitle colours/shrinks the `▮` red card marks.
+- While live: Form chips move off-window (`X=((..-2000*#LiveOn#)*#Lay#)`; checked, the window stays 683×625), `MeterLiveTL` (image, ImageAlpha by LiveOn) shows the timeline, MeterFormLabel says "Match", MeterMatchLast shows possession (s1), MeterMatchTable is blank and the title gets W 233 (shots only in the tooltip: with possession on the title row the title clipped). Restored by the live-off actions.
+- Tooltip: `MeterLiveHit` (alpha 0 = click-through unless live) over the card, `ToolTipText=[MeasureLiveTip]` (¦ -> #CRLF#). Not hovered by hand yet.
+- Pill alerts: `MeasureLiveAid` OnChangeAction -> Arm-guarded `MeasureAlertFire` (needs `AlertPrimed`=1, set after the first read, so a restart doesn't replay) sets `AlertK/AlertFg`, pops, Fx list 12 clears after 12 s (Stop 12 first: ActionTimer ignores Execute on a running list). `MeasurePillState` IfCondition14 (IfConditionMode=1, runs after 5) swaps the chip to `MeasureLiveAt`. Our goals keep the old GOAL pop and clear AlertK.
+- Verified 2026-12-19 during Barça 2-0 Real Sociedad (half time, real VAR-upgraded red card): card, timeline, colours, a faked VAR alert chip (amber, gone after 12 s), log clean. Not seen yet: a live minute-by-minute update during play, opponent goal alert, light theme timeline ink (`-Ink #TextSolid#`, redrawn on the next minute after a theme change).
