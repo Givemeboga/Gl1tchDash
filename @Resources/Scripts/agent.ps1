@@ -20,7 +20,8 @@ $UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Gl1tchDash/2.0'
 $Inv = [Globalization.CultureInfo]::InvariantCulture
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
 # Rainmeter's !WriteKeyValue can't create a file, so the files it writes to must exist first.
-foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"))) {
+# stats.inc is included by Dash.ini; the skin counts music minutes and finished focus sessions in it.
+foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`n"))) {
     $iniPath = Join-Path $DataDir $ini[0]
     if (-not (Test-Path $iniPath)) { [IO.File]::WriteAllText($iniPath, $ini[1], (New-Object Text.UnicodeEncoding $false, $true)) }
 }
@@ -201,10 +202,17 @@ try {
 try {
     $html = (Invoke-WebRequest -Uri "https://github.com/users/$GitHubUser/contributions" -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 20).Content
     $levels = @{}
+    $tips = @{}
+    foreach ($m in [regex]::Matches($html, '<tool-tip\b[^>]*\bfor="([^"]+)"[^>]*>(\d+|No) contributions?')) {
+        $tips[$m.Groups[1].Value] = $(if ($m.Groups[2].Value -eq 'No') { 0 } else { [int]$m.Groups[2].Value })
+    }
+    $ghCounts = @{}
     foreach ($m in [regex]::Matches($html, '<td\b[^>]*\bdata-date="(\d{4}-\d{2}-\d{2})"[^>]*>')) {
         $tag = $m.Value
         $lv = [regex]::Match($tag, 'data-level="(\d)"')
         if ($lv.Success) { $levels[$m.Groups[1].Value] = [int]$lv.Groups[1].Value }
+        $id = [regex]::Match($tag, '\bid="([^"]+)"')
+        if ($id.Success -and $tips.ContainsKey($id.Groups[1].Value)) { $ghCounts[$m.Groups[1].Value] = $tips[$id.Groups[1].Value] }
     }
     if ($levels.Count -gt 0) {
         $lastDay = [datetime]::ParseExact(($levels.Keys | Sort-Object | Select-Object -Last 1), 'yyyy-MM-dd', $Inv)
@@ -321,6 +329,61 @@ if ($cached.StartsWith($cacheKey)) {
     # Cache only when the model answered, so a cold Ollama is retried at the next refresh.
     if ($news) { Write-Utf8 $cachePath "$cacheKey$line" }
 }
+# ---------------------------------------------------------------- Sunday recap
+# The skin keeps running totals in stats.inc; week.txt holds the totals at the start of the week.
+try {
+    $monday = $now.Date.AddDays( - (([int]$now.DayOfWeek + 6) % 7))
+    $weekKey = $monday.ToString('yyyy-MM-dd', $Inv)
+    $statMusic = 0; $statFocus = 0
+    $statsPath = Join-Path $DataDir 'stats.inc'
+    if (Test-Path $statsPath) {
+        foreach ($line in [IO.File]::ReadAllLines($statsPath)) {
+            if ($line -match '^StatMusic=(\d+)') { $statMusic = [int]$Matches[1] }
+            if ($line -match '^StatFocus=(\d+)') { $statFocus = [int]$Matches[1] }
+        }
+    }
+    $weekPath = Join-Path $DataDir 'week.txt'
+    $wk = @{}
+    if (Test-Path $weekPath) { foreach ($line in [IO.File]::ReadAllLines($weekPath)) { $i = $line.IndexOf('='); if ($i -gt 0) { $wk[$line.Substring(0, $i)] = $line.Substring($i + 1) } } }
+    if ($wk['week'] -ne $weekKey) {
+        $wk = @{ week = $weekKey; music = [string]$statMusic; focus = [string]$statFocus }
+        Write-Utf8 $weekPath ("week=$weekKey`r`nmusic=$statMusic`r`nfocus=$statFocus`r`n")
+    }
+    if ($now.DayOfWeek -eq [DayOfWeek]::Sunday -and $now.Hour -ge 17) {
+        $bits = @()
+        if ($ghCounts -and $ghCounts.Count -gt 0) {
+            $commits = 0
+            foreach ($k in $ghCounts.Keys) { if ($k -ge $weekKey) { $commits += $ghCounts[$k] } }
+            $bits += $(if ($commits -eq 1) { '1 commit' } else { "$commits commits" })
+        }
+        $w = 0; $d = 0; $l = 0
+        foreach ($ev in $past) {
+            if (-not $ev -or -not $ev.date) { continue }
+            $evDate = [datetime]::Parse($ev.date, $Inv).ToLocalTime()
+            if ($evDate -lt $monday -or $evDate -gt $now) { continue }
+            $s = Get-Side $ev; $a = Score $s.me; $b = Score $s.opp
+            if ($null -eq $a -or $null -eq $b) { continue }
+            if ($a -gt $b) { $w++ } elseif ($a -lt $b) { $l++ } else { $d++ }
+        }
+        $games = $w + $d + $l
+        if ($games -gt 0) {
+            if ($w -eq $games) { $bits += "Barça won $w of $games" }
+            else {
+                $res = @()
+                if ($w) { $res += $(if ($w -eq 1) { '1 win' } else { "$w wins" }) }
+                if ($d) { $res += $(if ($d -eq 1) { '1 draw' } else { "$d draws" }) }
+                if ($l) { $res += $(if ($l -eq 1) { '1 loss' } else { "$l losses" }) }
+                $bits += 'Barça ' + ($res -join ', ')
+            }
+        }
+        $mins = [math]::Max(0, $statMusic - [int]$wk['music'])
+        if ($mins -ge 60) { $bits += ('{0} h of music' -f [math]::Round($mins / 60)) } elseif ($mins -gt 0) { $bits += "$mins min of music" }
+        $foc = [math]::Max(0, $statFocus - [int]$wk['focus'])
+        if ($foc -gt 0) { $bits += $(if ($foc -eq 1) { '1 focus session' } else { "$foc focus sessions" }) }
+        if ($bits.Count -gt 0) { $state.morning = 'Your week: ' + ($bits -join ', ') + '.' }
+    }
+} catch { }
+
 # ---------------------------------------------------------------- write
 $state.updated = (Get-Date).ToString('h:mm tt', $Inv)
 $sb = New-Object Text.StringBuilder

@@ -17,6 +17,11 @@ A desktop widget for Windows, built with [Rainmeter](https://www.rainmeter.net).
 - **Security news:** the latest from The Hacker News, with **Explain with Ada** for a plain-English summary and what to do about it.
 - **Ask Ada:** type a quick question and press Enter.
 - **Focus timer:** click the clock to start a 25-minute session. The pill counts down, music and news are hidden until it ends, then the pill says "Break time". Click the clock again (or right-click > Start or stop a focus timer) to stop early.
+- **Ada notices you:** the first time you hover the pill each day it says good morning (or afternoon, or evening) with your streak. After 1 AM it reminds you it's late, at most every 30 minutes.
+- **Typed answers:** Ask Ada answers and explanations appear a few letters at a time.
+- **Sunday recap:** on Sunday evening Ada's line sums up your week: commits, Barça results, hours of music and focus sessions.
+- **Dozing:** after 10 idle minutes (with no music on) the pill dims and its glow slows down. Hover it, or use the PC for a minute, and it springs awake.
+- **Seasonal:** light snow over the panel from 1 to 26 December. On New Year's Eve the pill counts down from 23:00, then shows sparks and "Happy" with the new year.
 - **Pill glow:** a soft outline around the closed pill breathes faster as the CPU gets busier, and turns amber when it's high.
 
 Ada is a local model running in [Ollama](https://ollama.com). Nothing you ask leaves your PC, and no accounts or API keys are needed anywhere.
