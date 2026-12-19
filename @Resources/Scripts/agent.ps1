@@ -87,7 +87,7 @@ $state = [ordered]@{
     n2_title = ''; n2_link = 'https://thehackernews.com'; n2_meta = ''
     gh_file = ''; gh_streak = '0'; gh_today = '0'
     wx_line = ''; cal_line = ''; cal_title = ''; cal_kick = '0'; gh_stat = ''; gh_ci = 'none'; n1_aff = ''; n2_aff = ''; m_table = ''
-    net_at = '0'; net_time = ''; wx_at = '0'; wx_time = ''; m_link = ''; cal_link = ''; m_won = ''; gh_anniv = '0'
+    net_at = '0'; net_time = ''; wx_at = '0'; wx_time = ''; m_link = ''; cal_link = ''; m_won = ''; gh_anniv = '0'; n1_plain = ''
 }
 $statePath = Join-Path $DataDir 'state.txt'
 # Leftovers from interrupted writes (*.tmp) older than an hour.
@@ -221,6 +221,9 @@ try {
         $kick = [datetime]::Parse($next.date, $Inv).ToLocalTime()
         $isHome = ($s.me.homeAway -eq 'home')
         $oppName = Clean ([string]$s.opp.team.displayName)
+        # Long names ("Manchester United") don't fit the match card: use ESPN's short name ("Man United")
+        $oppShort = Clean ([string]$s.opp.team.shortDisplayName)
+        if ($oppName.Length -gt 14 -and $oppShort -and $oppShort.Length -lt $oppName.Length) { $oppName = $oppShort }
         if ($isHome) { $state.m_title = "$TeamName vs " + $oppName } else { $state.m_title = $oppName + " vs $TeamName" }
         $state.m_opp = Clean ([string]$s.opp.team.abbreviation)
         $left = $kick - (Get-Date)
@@ -560,12 +563,15 @@ try {
 $now = Get-Date
 $part = if ($now.Hour -ge 5 -and $now.Hour -lt 12) { 'morning' } elseif ($now.Hour -ge 12 -and $now.Hour -lt 17) { 'afternoon' } elseif ($now.Hour -ge 17 -and $now.Hour -lt 22) { 'evening' } else { 'night' }
 $today = $now.ToString('yyyy-MM-dd', $Inv)
-$cacheKey = "$today $part|ollama4|$Clock24$TempF$TeamId|"
+$cacheKey = "$today $part|ollama5|$Clock24$TempF$TeamId|"
 $cachePath = Join-Path $DataDir 'morning.txt'
 $cached = ''
 if (Test-Path $cachePath) { $cached = [IO.File]::ReadAllText($cachePath) }
 if ($cached.StartsWith($cacheKey)) {
-    $state.morning = $cached.Substring($cacheKey.Length)
+    # Cached as "<line><TAB><plain news sentence>"
+    $c = $cached.Substring($cacheKey.Length).Split("`t")
+    $state.morning = $c[0]
+    if ($c.Count -gt 1) { $state.n1_plain = $c[1] }
 } else {
     # Say when the match is in words, so the model doesn't have to work out "tomorrow" itself.
     $matchWhen = ''
@@ -613,11 +619,12 @@ if ($cached.StartsWith($cacheKey)) {
             if ($news.Length -gt 130) { $news = '' }
         } catch { $news = '' }
     }
-    if ($news) { $parts += $news }
+    # The plain news sentence goes with the headline in the news card (n1_plain), not in this line
     $line = ($parts -join ' ').Trim()
     $state.morning = $line
+    $state.n1_plain = $news
     # Cache only when the model answered, so a cold Ollama is retried at the next refresh.
-    if ($news) { Write-Utf8 $cachePath "$cacheKey$line" }
+    if ($news) { Write-Utf8 $cachePath "$cacheKey$line`t$news" }
 }
 # ---------------------------------------------------------------- Sunday recap
 # The skin keeps running totals in stats.inc; week.txt holds the totals at the start of the week.

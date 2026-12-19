@@ -162,3 +162,20 @@ Left to do / not verified:
 - **Match day:** `MeasureMatchDay` (kick day, until kick+3 h) sets `MatchDay`; MeterGlow Shape2 mixes the two team colours (Shape fades out). State-5 chip uses gradient `ChipTeam` with `ChipTeamA`. state.txt keys 42 `m_won` ("Won a–b" if a win finished today) and 43 `gh_anniv` (years, on the account's created_at date). `SMWon` sets `TrophyOn` -> pill state 13 (trophy + score, `IconOn` widens the chip by 20).
 - **Seasons:** `MeasureSeason` (SeasonTest overrides: 1 snow, 2 leaves 22 Sep-30 Nov, 3 petals 20 Mar-30 Apr, 4 flare 20-22 Jun) -> `MeasureSnowVis` shows `MeterMoodsnow/leaves/petals/flare` (group `Season`, updated by TickMood). Greeting conditions 7/8 = GitHub anniversary (green `SparkRGB`, Fx list 11).
 - Verified on screen: all three tabs, status rows, club chip, trophy chip (faked m_won), each season (SeasonTest), anniversary (faked gh_anniv), live team switch. CPU: closed 4.9% (match-day glow on), open 6%, settings 4.3%. Log clean after a fresh start (the first load after the update logged one RegExp -8, from the old state.txt). Not seen for real yet: a real win/trophy, autumn/spring dates, a real anniversary, °F/24 h switched from the Display tab by hand (tested through the scripts and bangs).
+
+## Design pass (2026-12-19, user asked for all ten suggestions)
+
+- Applied by a generator (`design.py`, not kept). Backup of the earlier Dash.ini isn't in the project.
+- Rain: `MeasureRainMax` (Max of SRain1..12, updated from MeasureRain's FinishAction) sets `RainA` (bar alpha factor) and `NoRain` ("No rain next 12 h", `MeterNoRain`); bar baseline moved to y 46 (icon bottom).
+- Song title: `ClipString=2`, `ClipStringW=140`, `ClipStringH=40` (two lines of size 11 need ~37 px; 32 clipped to one). Its Y and the artist's Y depend on `[MeterNPTitle:H]>24`.
+- Match title: agent.ps1 uses ESPN `shortDisplayName` when the opponent's name is over 14 chars.
+- Form chips: background `#F1B#..#F5B#` set with the letter colour in SMF1..5 (W green, L red, D grey, alpha 45-60); letter Geist 8 bold.
+- Ada's line: weather + match only, one line, Dim, y 117. The plain news sentence is state key 44 `n1_plain` (cache line `<key><line><TAB><news>`, key `ollama5`), shown as MeterN1's tooltip via `SN1Plain`.
+- One font: `sMono` is now Geist 9 (name kept); chip text and focus value dropped Geist Mono. Geist has no tabular digits, so numbers shift width slightly as they change.
+- Section titles (Now playing, Next match, Contributions, Security news, Focus): size 8, weight 600, `StringCase=Upper`, y +1.
+- Glass theme: Soft alpha 215 -> 235, Dim 170 -> 205.
+- Footer: Ask box width `#AskW#` (570, or 418 while `MeasureStale` shows the offline text); group `Ask`. MeterUpdated shows " " when online. The refresh icon dims (ImageAlpha 90) while updating and its tooltip has the update time.
+- Settings: help text `MeterSetHelp1/2` at y 428 on the General and Display tabs.
+- Verified on screen: all of the above incl. a faked long title and faked offline state; log clean except the one-off RegExp -8 on the first load after a state.txt key is added.
+- The user switched to the dark theme themselves at 20:23 (Local.inc `ThemeCode=1`); not a bug.
+- `docs/panel.png` in the README still shows the old design.

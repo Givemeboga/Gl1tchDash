@@ -9,14 +9,14 @@ A desktop widget for Windows, built with [Rainmeter](https://www.rainmeter.net).
 
 ## What's in the panel
 
-- **Clock and weather**, plus a short status line: today's weather, the next match, and the top security story in one plain sentence. A faint animation behind the clock follows the weather (rain, snow, sun, cloud, fog, storm, night). It plays for a few seconds when you open the panel, then holds still to save CPU.
+- **Clock and weather**, plus a one-line status: today's weather and the next match. A faint animation behind the clock follows the weather (rain, snow, sun, cloud, fog, storm, night). It plays for a few seconds when you open the panel, then holds still to save CPU.
 - **Your next events** under the date, from your calendar's private iCal link (see `CalendarUrl`). From 30 minutes before, the pill says `Standup in 12m`.
-- **Weather details:** rain chance for the next 12 hours (small bars beside the temperature), sunrise and sunset, UV and air quality.
+- **Weather details:** rain chance for the next 12 hours (small bars beside the temperature, or "No rain next 12 h" when it's dry), sunrise and sunset, UV and air quality.
 - **System:** CPU, memory, free space on C: (amber under 20 GB, red under 10 GB), battery with time left or "charging", and network.
-- **Now playing:** title, artist, cover art and controls for Spotify, browser players and anything in the Windows media controls. The accent colour can follow the album cover, and small bars in the closed pill move with the music.
-- **Next match:** your team's next fixture (FC Barcelona by default; pick any club in Settings), league position and gap (`1st · +8`), recent form and last result. On match day the pill's glow fades between the club's colours and it counts down in a club-colour chip (`Barça in 2h 14m`), then the card becomes a **live score** and the pill shows it too (e.g. `BAR 2–1 RSO · 67'`), with a red pulse at kick-off and a `GOAL` pop when your team scores. After a win the pill shows a trophy and the score until midnight.
+- **Now playing:** title (on two lines when it's long), artist, cover art and controls for Spotify, browser players and anything in the Windows media controls. The accent colour can follow the album cover, and small bars in the closed pill move with the music.
+- **Next match:** your team's next fixture (FC Barcelona by default; pick any club in Settings), league position and gap (`1st · +8`), recent form (green W, grey D, red L) and last result. Long club names use their short form ("Man United"). On match day the pill's glow fades between the club's colours and it counts down in a club-colour chip (`Barça in 2h 14m`), then the card becomes a **live score** and the pill shows it too (e.g. `BAR 2–1 RSO · 67'`), with a red pulse at kick-off and a `GOAL` pop when your team scores. After a win the pill shows a trophy and the score until midnight.
 - **GitHub:** your contribution graph for the last 24 weeks and your current streak, plus the last CI run (✓ or ✗), your open pull requests and issues, and your stars. After 18:00, if you haven't committed yet, it says so.
-- **Security news:** the latest from The Hacker News, with **Explain with Ada** for a plain-English summary and what to do about it. When a story is about an actively exploited flaw ([CISA's list](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)) in software installed on your PC, a red line says so: `Affects you · Google Chrome 158`.
+- **Security news:** the latest from The Hacker News, with **Explain with Ada** for a plain-English summary and what to do about it. Hover the top headline to see it in one plain sentence. When a story is about an actively exploited flaw ([CISA's list](https://www.cisa.gov/known-exploited-vulnerabilities-catalog)) in software installed on your PC, a red line says so: `Affects you · Google Chrome 158`.
 - **Ask Ada:** type a quick question and press Enter.
 - **Focus timer:** click the clock to start a 25-minute session. The pill counts down, music and news are hidden until it ends, then the pill says "Break time". Click the clock again (or right-click > Start or stop a focus timer) to stop early.
 - **Ada notices you:** the first time you hover the pill each day it says good morning (or afternoon, or evening) with your streak. After 1 AM it reminds you it's late, at most every 30 minutes.
@@ -32,7 +32,7 @@ Click the top of the panel to close it. It also closes by itself a few seconds a
 
 Most parts are clickable: the weather opens the full forecast, CPU and memory open Task Manager, disk, battery and network open their Windows settings, the match opens it on ESPN, your next event opens your calendar, and the GitHub line opens your pull requests.
 
-If the widget can't reach the internet for a while, the footer turns amber ("Offline · last data 10:45 AM") and the weather says "as of" with the time it was fetched, so old data never looks current.
+If the widget can't reach the internet for a while, an amber "Offline · last data 10:45 AM" appears beside the Ask box and the weather says "as of" with the time it was fetched, so old data never looks current. Otherwise the time of the last update is in the refresh button's tooltip and in Settings > Status.
 
 ## Install
 
@@ -60,7 +60,7 @@ The widget works without these; each one turns on a section.
 
 Why WebNowPlaying alpha.4: version 2.0.7 stopped working after a Windows update (per its author), and alpha.5 is a debug build that needs Visual Studio's debug runtime.
 
-Without them: music shows "Nothing playing", the status line shows only weather and match, and Ask/Explain say they can't reach Ollama.
+Without them: music shows "Nothing playing", the top headline has no plain-English tooltip, and Ask/Explain say they can't reach Ollama.
 
 ## Settings
 
@@ -114,7 +114,7 @@ Rainmeter (Dash.ini) ──runs──> Scripts\agent.ps1 ──writes──> dat
 
 | Script | Job |
 |---|---|
-| `agent.ps1` | Every `RefreshSeconds`: weather ([Open-Meteo](https://open-meteo.com)), news ([The Hacker News](https://thehackernews.com) RSS), fixtures (ESPN), your public GitHub contributions (drawn to a PNG), the status line and `data\health.txt` (for the Status tab). Weather and match sentences come straight from the data; Ollama turns the top headline into one plain sentence, four times a day. If a source is down, the last good value stays. |
+| `agent.ps1` | Every `RefreshSeconds`: weather ([Open-Meteo](https://open-meteo.com)), news ([The Hacker News](https://thehackernews.com) RSS), fixtures (ESPN), your public GitHub contributions (drawn to a PNG), the status line and `data\health.txt` (for the Status tab). Weather and match sentences come straight from the data; Ollama turns the top headline into one plain sentence (the headline's tooltip), four times a day. If a source is down, the last good value stays. |
 | `ask.ps1` | Sends your question, or the top headline for Explain, to Ollama on your PC. Answers are trimmed to fit their box. |
 | `live.ps1` | Match day only: from 10 minutes before kick-off until 5 hours after, the widget runs it once a minute for the live score and your team's goal count (for the `GOAL` pop). |
 | `team.ps1` | Settings view: finds a club on ESPN across 20 leagues and returns its id, league and colours. |
