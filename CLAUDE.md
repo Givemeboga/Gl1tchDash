@@ -83,12 +83,14 @@ Left to do / not verified:
 - Explain not yet clicked through in the widget itself (script works standalone).
 - Auto-collapse: not verified.
 
+- **Refreshing the skin while music plays can crash Rainmeter**: WebNowPlaying 3.0.0-alpha.4 faulted (c0000409, after a .NET c0000005) on `!Refresh` twice, both times with media playing. Restart Rainmeter from the user's terminal. Prefer `!SetOption` for live changes when music is on.
+
 ## Extras added 2026-12-19 (user asked for features 1, 2, 3, 8, 9, 10)
 
 - **One animation ticker**, `[MeasureFx]` (ActionTimer): ActionList1/6 = `Repeat Tick, 66, 150` and hand over to each other (Go1/Go6), started from OnRefreshAction. Tick updates measure group `Fx`, meter group `FxPill` and the current mood meter, then redraws. **Never use a huge Repeat count** (`Repeat Tick, 50, 100000000` froze Rainmeter at 100% CPU on load: ActionTimer expands the list up front). Cost measured: ~8% of one core at 15 fps, ~2% with the ticker idle; the redraw is most of it.
   - Lists: 2 = red chip pulse for 60 s (kick-off, goal), 3 = pill "pop" (BoxW/PopDX spring, only when closed, through `MeasurePopGate`), 4 = clears the `GOAL · ` tag after 10 s, 5 = clears "Break time" after 5 min.
 - **Breathing glow** (2): `MeterGlow` stroke alpha from `MeasureGlowA` (sine of `MeasureBreath`, step grows with CPU); `GlowRGB` turns Warn when CPU is high.
-- **Visualiser** (3): `MeasureAudio` (AudioLevel plugin, bundled with Rainmeter, Bands=4) + `MeasureBand0..3`, enabled only while the pill shows music (state 1). `MeterVis` = 4 bars left of the chip text, colour `#ChipFgC#`. **Not verified with music playing yet.**
+- **Visualiser** (3): `MeasureAudio` (AudioLevel plugin, bundled with Rainmeter, Bands=4) + `MeasureBand0..3`, enabled only while the pill shows music (state 1). `MeterVis` = 4 bars left of the chip text, colour `#ChipFgC#`. Verified with music 2026-12-19: Sensitivity 40 pinned the bars at full height, 25 moves them. `MeterChipText` got `ClipStringH=13` so a long title ends in … instead of wrapping out of the pill (that wrap was there before).
 - **Match day** (1): pill state 5 `Barça in %1` (`MeasureMatchIn` = kick - now, shown within 3 h, or any time on match day); `MeasureLive` reads `bar=` (our goals) from live.txt; `MeasureGoal` pops the pill and sets `GoalTag` when it goes up. Verified with a fake live.txt (0-0 then 1-0): red chip, `GOAL · 1-0 35'`, tag cleared after 10 s.
 - **Weather mood** (8): meters `MeterMood<icon>` (rain/storm/snow/night/sunny/cloudy/fog) in container `MeterMoodMask` behind the clock, group `Panel | Mood`; `MeasureApplyVis` shows the one for `[SWeatherIcon]`. Shapes animate from `[MeasureFxT]`, alpha formulas inside the colours.
 - **Streak** (9): agent.ps1 writes `gh_streak` / `gh_today` (end of state.txt); `MeasureStreakMode` sets the caption under the graph ("Last 24 weeks · N-day streak" in Win, "Commit today · ..." in Warn after 18:00 when today has no contributions).
