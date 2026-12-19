@@ -9,7 +9,7 @@ A desktop widget for Windows, built with [Rainmeter](https://www.rainmeter.net).
 
 ## What's in the panel
 
-- **Clock and weather**, plus a short status line: today's weather, the next match, and the top security story in one plain sentence. A faint animation behind the clock follows the weather (rain, snow, sun, cloud, fog, storm, night).
+- **Clock and weather**, plus a short status line: today's weather, the next match, and the top security story in one plain sentence. A faint animation behind the clock follows the weather (rain, snow, sun, cloud, fog, storm, night). It plays for a few seconds when you open the panel, then holds still to save CPU.
 - **System:** CPU, memory, disk, battery and network.
 - **Now playing:** title, artist, cover art and controls for Spotify, browser players and anything in the Windows media controls. The accent colour can follow the album cover, and small bars in the closed pill move with the music.
 - **Next match:** FC Barcelona's next fixture, recent form and last result. On match day the pill counts down (`Barça in 2h 14m`), then the card becomes a **live score** and the pill shows it too (e.g. `BAR 2–1 RSO · 67'`), with a red pulse at kick-off and a `GOAL` pop when Barça score.
@@ -114,7 +114,7 @@ The scripts use Windows PowerShell 5.1, which comes with Windows. Rainmeter runs
 | "Nothing playing" while music plays | Check WebNowPlaying is listed in Rainmeter > About > **Plugins**, and for a browser, that the extension says "Connected". |
 | Ada can't reach Ollama | Run `ollama serve`, and check `ollama list` shows the model named in `OllamaModel`. The first answer after starting can take a minute while the model loads. |
 | Glass background out of place | It updates on refresh. After changing the wallpaper or moving the widget, right-click > **Refresh skin**. A slideshow or Spotlight wallpaper may show an older picture. |
-| Rainmeter uses more CPU than you'd like | The small animations redraw the widget about 15 times a second (around 8% of one CPU core here). To slow them down, raise the `66` (milliseconds per frame) in `ActionList1` and `ActionList6` of `[MeasureFx]` in `Dash.ini`. |
+| Rainmeter uses more CPU than you'd like | The closed pill animates at 8 frames a second (15 while music plays, for the bars), and the weather animation in the open panel plays for 10 seconds after opening, then holds still. That's about 2–6% of one CPU core here. To slow the pill down, raise `FxMs` in `[Variables]` and the `66` in `[MeasureFx]` of `Dash.ini`. |
 | Panel goes off the screen edge | Move the pill towards the top centre: the panel grows to both sides of it. |
 
 ## License

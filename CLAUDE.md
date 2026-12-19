@@ -85,9 +85,20 @@ Left to do / not verified:
 
 - **Refreshing the skin while music plays can crash Rainmeter**: WebNowPlaying 3.0.0-alpha.4 faulted (c0000409, after a .NET c0000005) on `!Refresh` three times, every time with media playing. To reload with music on, `!Quit` Rainmeter and start it from the user's terminal instead (a fresh start doesn't crash). Prefer `!SetOption` for live changes when music is on.
 
+## Performance (measured 2026-12-19, % of one CPU core, Rainmeter process)
+
+- Every `!Redraw` repaints the whole window, so redraws per second are what cost: one redraw of the open panel took ~35 ms of CPU (half the panel itself, a quarter each for the glass image's container mask and the mood's container mask); the closed pill ~3 ms. Measure-only updates are cheap.
+- Before: closed 8.5%, open 56% (15 fps mood). After: closed ~6% with music bars (15 fps) / less with only the glow (8 fps), open ~34% for the first 10 s then ~5%, closed with the ticker stopped ~2%.
+- Scripts are not a concern: agent.ps1 ~2.5 s CPU per run (every 15 min), cover.ps1 ~1.2 s per track change, live.ps1 ~1 s per minute during a match. All web calls use `-UseBasicParsing`.
+- Containers (`Container=`) are expensive per redraw; avoid new ones on anything that animates, and keep redraw-heavy animations short or on the small closed pill.
+- Measuring: sample `(Get-Process Rainmeter).TotalProcessorTime` over 10-15 s per state, driving states with bangs. Results swing a few % with what's playing, so compare side by side.
+
 ## Extras added 2026-12-19 (user asked for features 1, 2, 3, 8, 9, 10)
 
-- **One animation ticker**, `[MeasureFx]` (ActionTimer): ActionList1/6 = `Repeat Tick, 66, 150` and hand over to each other (Go1/Go6), started from OnRefreshAction. Tick updates measure group `Fx`, meter group `FxPill` and the current mood meter, then redraws. **Never use a huge Repeat count** (`Repeat Tick, 50, 100000000` froze Rainmeter at 100% CPU on load: ActionTimer expands the list up front). Cost measured: ~8% of one core at 15 fps, ~2% with the ticker idle; the redraw is most of it.
+- **One animation ticker**, `[MeasureFx]` (ActionTimer). **Never use a huge Repeat count** (`Repeat Tick, 50, 100000000` froze Rainmeter at 100% CPU on load: ActionTimer expands the list up front).
+  - Closed: ActionList1/6 = `Repeat Tick, #FxMs#, 60`, handing over to each other (Go1/Go6), started from OnRefreshAction and CloseEnd, stopped at Open0. `FxMs` = 66 (15 fps) while the music bars show, 125 (8 fps) otherwise (set by MeasurePillState). Breath and pulse steps are scaled by `#FxMs#/66` so their speed doesn't change with the frame rate.
+  - Open: ActionList7 = `Repeat TickMood, 66, 150` from OpenEnd: the weather mood plays for 10 s, then holds its last frame (user's choice, 2026-12-19). Stopped at Close0.
+  - Hidden panel meters don't update while closed: `!SetOptionGroup Panel|Explain|H2|Answer UpdateDivider -1` on refresh and at Close0, back to 1 at Open0 (Open16 still does `!UpdateMeter *`).
   - Lists: 2 = red chip pulse for 60 s (kick-off, goal), 3 = pill "pop" (BoxW/PopDX spring, only when closed, through `MeasurePopGate`), 4 = clears the `GOAL · ` tag after 10 s, 5 = clears "Break time" after 5 min.
 - **Breathing glow** (2): `MeterGlow` stroke alpha from `MeasureGlowA` (sine of `MeasureBreath`, step grows with CPU); `GlowRGB` turns Warn when CPU is high.
 - **Visualiser** (3): `MeasureAudio` (AudioLevel plugin, bundled with Rainmeter, Bands=4) + `MeasureBand0..3`, enabled only while the pill shows music (state 1). `MeterVis` = 4 bars left of the chip text, colour `#ChipFgC#`. Verified with music 2026-12-19: Sensitivity 40 pinned the bars at full height, 25 moves them. `MeterChipText` got `ClipStringH=13` so a long title ends in … instead of wrapping out of the pill (that wrap was there before).
