@@ -2,6 +2,7 @@
 #   -Mode ask      answers the question saved in data\ask.ini  -> data\answer.txt (+ data\history.txt)
 #   -Mode explain  explains the top security headline          -> data\explain.txt
 #   -Mode clear    removes ticked notes from data\notes.ini
+#   -Mode warm     loads the model into memory (run when the panel opens), so the first answer is quick
 # In ask mode the question can also be:
 #   "note: buy milk" -> saved to data\notes.ini (no model call), "notes" -> shows the notes
 #   a CVE id, a Windows error / error code, or a link -> explained with a matching prompt
@@ -10,7 +11,7 @@
 # Requests go to $OllamaUrl (localhost by default); a pasted link or CVE id is looked up on the web.
 
 param(
-    [ValidateSet('ask', 'explain', 'clear')][string]$Mode = 'ask',
+    [ValidateSet('ask', 'explain', 'clear', 'warm')][string]$Mode = 'ask',
     [string]$DataDir = (Join-Path $PSScriptRoot '..\data'),
     [string]$Model = 'qwen3:8b',
     [string]$OllamaUrl = 'http://localhost:11434',
@@ -60,6 +61,13 @@ function Write-Notes($list) {
     [IO.File]::WriteAllText($notesPath, $txt, (New-Object Text.UnicodeEncoding $false, $true))
 }
 
+if ($Mode -eq 'warm') {
+    # A request without a prompt only loads the model; keep it for 15 minutes.
+    $body = @{ model = $Model; keep_alive = '15m' } | ConvertTo-Json
+    try { Invoke-RestMethod -Method Post -Uri "$OllamaUrl/api/generate" -Body $body -ContentType 'application/json' -TimeoutSec 170 | Out-Null } catch {}
+    exit
+}
+
 if ($Mode -eq 'clear') {
     Write-Notes @(Read-Notes | Where-Object { -not $_.D })
     exit
@@ -85,7 +93,7 @@ function Add-History([string]$q, [string]$a, [bool]$widget) {
 }
 
 function Ask-Model([string]$system, [string]$prompt, [int]$limit, [bool]$json) {
-    $body = @{ model = $Model; system = $system; prompt = $prompt; stream = $false; options = @{ num_predict = $limit; temperature = 0.3 } }
+    $body = @{ model = $Model; system = $system; prompt = $prompt; stream = $false; keep_alive = '15m'; options = @{ num_predict = $limit; temperature = 0.3 } }
     if ($json) { $body.format = 'json' }
     if ($Model -match '(?i)qwen3|deepseek-r1|gpt-oss|magistral') { $body.think = $false }   # thinking models: answer directly
     $body = $body | ConvertTo-Json -Depth 4

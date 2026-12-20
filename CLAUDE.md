@@ -16,6 +16,7 @@ Rainmeter desktop widget for Windows. A collapsed pill that opens (ActionTimer a
   - `geo.ps1 -DataDir`: settings view city lookup (Open-Meteo geocoding), reads `data/geo.ini` Q, writes `data/geo.txt`.
   - `live.ps1 -DataDir -TeamId -TeamName -Ink [-EventId -League]`: ESPN `soccer/<league>/summary?event=<id>`, writes `data/live.txt` (state, label, title, when, pill, bar, s1, s2, tip, tl, aid, ak, at; order must match `[MeasureLive]`'s RegExp) and `data/tl_<time>.png` (timeline). Keeps the last file on a network error. `-EventId/-League` override match.txt for testing (any past event id works, handy for trying it out).
   - `gamewatch.ps1`: started once by OnRefreshAction (`MeasureGameRun`, Timeout=-1); one copy (mutex `Local\Gl1tchDashGameWatch`), checks every 3 s whether the foreground window is full screen (no caption, covers its monitor, not the desktop), and after 2 equal readings sends `!SetVariable GameMode 0|1` + `!UpdateMeasure MeasureGameApply`. Exits with Rainmeter. ~0% CPU, ~80 MB.
+  - `gamewatch.ps1` also checks every second whether another window covers the widget (WindowFromPoint at three points across the pill's middle; none belongs to Rainmeter = covered). After 3 covered readings it sends `!SetVariable Hid 1` + `!UpdateMeasure MeasurePillState`, and `Hid 0` at the first visible reading.
   - `top.ps1 -DataDir`: top 3 programs by CPU (1 s sample, share of all cores, like Task Manager) and by memory -> `data/top.txt` (`cpu=` / `mem=`). Run on panel open and on hover of the CPU/memory hit shapes.
 - `@Resources/data/`: generated files only (git-ignored).
 
@@ -226,3 +227,10 @@ Left to do / not verified:
 - Display settings help text is one line.
 - Second story has its own "Explain with Ada" (`MeterExplain2Icon/Link`, group H2, y 490-493): sets `ExplainItem 2` (ask.ps1 `-Item`) and `ExplainAbout " · second story"` in the explanation footer; the box replaces story 2 as before.
 - **Restarting without a terminal tab**: `Rainmeter.exe "!Execute [...]"` from this app's shell doesn't hand over (it started a second, hanging Rainmeter.exe that had to be stopped), and `!SetOption` on a RunCommand measure's Parameter is ignored by the plugin (it ran the old command). Ask the user to use right-click > Restart widget instead.
+
+## Fixes and CPU (2026-12-20, user picked 1, 2, 3, 10)
+
+- Weekly recap: GitHub or ESPN sometimes don't answer on the agent run, and the recap lost its commits or results. `week.txt` now also keeps `commits=` and `res=w,d,l` (this week's last good values) and the recap falls back on them.
+- Progress row: `MeterNPBar` X/W follow `[MeterNPPos:W]` / `[MeterNPDur:W]` (8 px gaps), so "1:00:37" doesn't run into the bar; position/duration drop a leading zero on hours.
+- Ada warm-up: `ask.ps1 -Mode warm` (empty `/api/generate`, `keep_alive 15m`; ask/explain also send `keep_alive 15m`). Run from Open0 via Arm-guarded `MeasureWarmGate` (at most every 600 s, `WarmAt`) -> `MeasureWarmRun`. The model holds ~5.5 GB of GPU memory while loaded.
+- Paused when covered: pill state 18 (`Hid=1`, ranks just below game mode) stops Fx lists 1/6 and the Audio group and sets `FxPaused`; IfCondition20 restarts the ticker once when the state leaves 18 (not into 16, game mode handles its own). Measured with music on: closed, visible 5.6-6.7%, covered 3.8-4%; the watcher costs 0.2% (80 MB).

@@ -717,8 +717,10 @@ try {
         if ($ghCounts -and $ghCounts.Count -gt 0) {
             $commits = 0
             foreach ($k in $ghCounts.Keys) { if ($k -ge $weekKey) { $commits += $ghCounts[$k] } }
-            $bits += $(if ($commits -eq 1) { '1 commit' } else { "$commits commits" })
+            $wk['commits'] = [string]$commits
         }
+        # GitHub or ESPN sometimes don't answer: fall back on this week's last known numbers.
+        if ($wk['commits']) { $c = [int]$wk['commits']; $bits += $(if ($c -eq 1) { '1 commit' } else { "$c commits" }) }
         $w = 0; $d = 0; $l = 0
         foreach ($ev in $past) {
             if (-not $ev -or -not $ev.date) { continue }
@@ -729,6 +731,8 @@ try {
             if ($a -gt $b) { $w++ } elseif ($a -lt $b) { $l++ } else { $d++ }
         }
         $games = $w + $d + $l
+        if ($games -gt 0) { $wk['res'] = "$w,$d,$l" }
+        elseif (@($past).Count -eq 0 -and $wk['res'] -match '^(\d+),(\d+),(\d+)$') { $w = [int]$Matches[1]; $d = [int]$Matches[2]; $l = [int]$Matches[3]; $games = $w + $d + $l }
         if ($games -gt 0) {
             if ($w -eq $games) { $bits += "$TeamName won $w of $games" }
             else {
@@ -744,6 +748,7 @@ try {
         $foc = [math]::Max(0, $statFocus - [int]$wk['focus'])
         if ($foc -gt 0) { $bits += $(if ($foc -eq 1) { '1 focus session' } else { "$foc focus sessions" }) }
         if ($bits.Count -gt 0) { $state.morning = 'Your week: ' + ($bits -join ', ') + '.' }
+        Write-Utf8 $weekPath (($wk.Keys | Sort-Object | ForEach-Object { "$_=$($wk[$_])" }) -join "`r`n")
     }
 } catch { }
 
