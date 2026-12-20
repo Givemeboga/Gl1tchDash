@@ -26,10 +26,12 @@ $Inv = [Globalization.CultureInfo]::InvariantCulture
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
 # Rainmeter's !WriteKeyValue can't create a file, so the files it writes to must exist first.
 # stats.inc is included by Dash.ini; the skin counts music minutes and finished focus sessions in it.
-foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`n"), @('geo.ini', "[Geo]`r`nQ=`r`n"), @('team.ini', "[Team]`r`nQ=`r`n"))) {
+foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`n"), @('geo.ini', "[Geo]`r`nQ=`r`n"), @('team.ini', "[Team]`r`nQ=`r`n"), @('notes.ini', "[Notes]`r`nT1=`r`nT2=`r`nT3=`r`nT4=`r`nD1=0`r`nD2=0`r`nD3=0`r`nD4=0`r`nE1=0`r`nE2=0`r`nE3=0`r`nE4=0`r`n"))) {
     $iniPath = Join-Path $DataDir $ini[0]
     if (-not (Test-Path $iniPath)) { [IO.File]::WriteAllText($iniPath, $ini[1], (New-Object Text.UnicodeEncoding $false, $true)) }
 }
+$histFile = Join-Path $DataDir 'history.txt'
+if (-not (Test-Path $histFile)) { [IO.File]::WriteAllText($histFile, "n=0`r`n" + ((1..5 | ForEach-Object { "q$_=`r`na$_=`r`nf$_=`r`n" }) -join ''), (New-Object Text.UTF8Encoding $false)) }
 # Local.inc holds the user's own settings (not tracked by git); the theme button writes to it.
 $localInc = Join-Path $DataDir '..\Local.inc'
 if (-not (Test-Path $localInc)) {
@@ -104,7 +106,7 @@ if (Test-Path $statePath) {
 
 # ---------------------------------------------------------------- weather
 try {
-    $u = 'https://api.open-meteo.com/v1/forecast?latitude={0}&longitude={1}&current=temperature_2m,weather_code,is_day&hourly=precipitation_probability&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=2{2}' -f `
+    $u = 'https://api.open-meteo.com/v1/forecast?latitude={0}&longitude={1}&current=temperature_2m,weather_code,is_day&hourly=precipitation_probability&minutely_15=precipitation&forecast_minutely_15=12&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=2{2}' -f `
         $Lat.ToString($Inv), $Lon.ToString($Inv), $(if ($TempF -eq 1) { '&temperature_unit=fahrenheit' } else { '' })
     $w = Get-Json $u
     $code = [int]$w.current.weather_code
@@ -132,6 +134,23 @@ try {
         $first = -1; for ($k = 0; $k -lt 12; $k++) { if ($rain[$k] -ge 50) { $first = $k; break } }
         if ($first -eq 0) { $wx += 'Rain likely now' } elseif ($first -gt 0) { $wx += 'Rain at ' + (Get-Date).Date.AddHours((Get-Date).Hour + $first).ToString($(if ($Clock24 -eq 1) { 'H:00' } else { 'h tt' }), $Inv) }
     }
+    # When rain should start in the next 3 hours (15-minute forecast), for the pill's "Rain in N min".
+    # 0 when it's already raining or nothing is expected. Seconds since 1601, like a Rainmeter Time measure.
+    $rainAt = '0'
+    try {
+        $mt = @($w.minutely_15.time); $mp = @($w.minutely_15.precipitation)
+        $nowL = Get-Date; $cur = -1
+        for ($k = 0; $k -lt $mt.Count; $k++) { if ([datetime]::Parse($mt[$k], $Inv) -le $nowL) { $cur = $k } }
+        $wet = ($cur -ge 0 -and $null -ne $mp[$cur] -and [double]$mp[$cur] -ge 0.1)
+        if (-not $wet) {
+            for ($k = $cur + 1; $k -lt $mt.Count; $k++) {
+                if ($null -ne $mp[$k] -and [double]$mp[$k] -ge 0.2) {
+                    $rainAt = [string][int64]([datetime]::Parse($mt[$k], $Inv) - (New-Object DateTime 1601, 1, 1)).TotalSeconds; break
+                }
+            }
+        }
+    } catch { }
+    Write-Utf8 (Join-Path $DataDir 'rainat.txt') "at=$rainAt`r`n"
     $sr = [datetime]::Parse($w.daily.sunrise[0], $Inv); $ss = [datetime]::Parse($w.daily.sunset[0], $Inv)
     $hm = $(if ($Clock24 -eq 1) { 'H:mm' } else { 'h:mm' })
     $wx += '↑ ' + $sr.ToString($hm, $Inv) + ' ↓ ' + $ss.ToString($hm, $Inv)
@@ -264,6 +283,24 @@ try {
         if ($lastDay -eq (Get-Date).Date -and $wa -gt $wb) { $state.m_won = "Won $wa–$wb" }
     }
 } catch { }
+# ESPN's schedule can take a while to list a match as finished: fall back on live.txt (full time, kick-off today).
+if (-not $state.m_won) {
+    try {
+        $lf = Join-Path $DataDir 'live.txt'; $mf = Join-Path $DataDir 'match.txt'
+        if ((Test-Path $lf) -and (Test-Path $mf)) {
+            $lv = @{}; foreach ($ln in [IO.File]::ReadAllLines($lf)) { $i = $ln.IndexOf('='); if ($i -gt 0) { $lv[$ln.Substring(0, $i)] = $ln.Substring($i + 1) } }
+            $mk = [regex]::Match([IO.File]::ReadAllText($mf), 'kick=(\d+)')
+            if ($lv['state'] -eq 'post' -and $mk.Success -and $lv['bar'] -match '^\d+$') {
+                $kd = (New-Object DateTime 1601, 1, 1).AddSeconds([double]$mk.Groups[1].Value).Date
+                $sc = [regex]::Match([string]$lv['title'], '(\d+)\s*\S\s*(\d+)')
+                if ($kd -eq (Get-Date).Date -and $sc.Success) {
+                    $us = [int]$lv['bar']; $them = [int]$sc.Groups[1].Value + [int]$sc.Groups[2].Value - $us
+                    if ($us -gt $them) { $state.m_won = "Won $us–$them" }
+                }
+            }
+        }
+    } catch { }
+}
 if ($espnOk) { Set-Health 'match' 'ok' $(if ($state.m_title -and $state.m_title -ne 'No upcoming match found') { "ESPN · $($state.m_title)" } else { 'ESPN · no match scheduled' }) $true }
 else { Set-Health 'match' 'bad' "Couldn't reach ESPN" $false }
 # Club badge for teams other than Barça (whose badge is drawn in Dash.ini): ESPN logo, 64 px.
@@ -546,9 +583,14 @@ try {
     $st = Get-Json "https://site.api.espn.com/apis/v2/sports/soccer/$League/standings"
     $rows = @()
     foreach ($e in @($st.children[0].standings.entries)) {
-        $rk = 0; $pt = 0
-        foreach ($s in $e.stats) { if ($s.name -eq 'rank') { $rk = [int]$s.value } elseif ($s.name -eq 'points') { $pt = [int]$s.value } }
-        $rows += [pscustomobject]@{ Id = [string]$e.team.id; Rank = $rk; Pts = $pt }
+        $rk = 0; $pt = 0; $gp = 0; $gd = '0'
+        foreach ($s in $e.stats) {
+            if ($s.name -eq 'rank') { $rk = [int]$s.value } elseif ($s.name -eq 'points') { $pt = [int]$s.value }
+            elseif ($s.name -eq 'gamesPlayed') { $gp = [int]$s.value } elseif ($s.name -eq 'pointDifferential') { $gd = [string]$s.displayValue }
+        }
+        $nm = Clean ([string]$e.team.shortDisplayName); if (-not $nm) { $nm = Clean ([string]$e.team.displayName) }
+        if ([string]$e.team.id -eq [string]$TeamId) { $nm = $TeamName }
+        $rows += [pscustomobject]@{ Id = [string]$e.team.id; Rank = $rk; Pts = $pt; GP = $gp; GD = $gd; Name = $nm }
     }
     $me = $rows | Where-Object { $_.Id -eq [string]$TeamId } | Select-Object -First 1
     if ($me -and $me.Rank -gt 0) {
@@ -556,6 +598,25 @@ try {
         if ($me.Rank -eq 1) { $other = $rows | Where-Object { $_.Rank -eq 2 } | Select-Object -First 1; $gap = $(if ($other) { '+' + ($me.Pts - $other.Pts) } else { '' }) }
         else { $other = $rows | Where-Object { $_.Rank -eq 1 } | Select-Object -First 1; $gap = $(if ($other) { '-' + ($other.Pts - $me.Pts) } else { '' }) }
         $state.m_table = $(if ($gap) { "$ord · $gap" } else { "$ord · $($me.Pts) pts" })
+        # Mini table for the card (data\table.txt): top 6 when we're in the top 4,
+        # otherwise the top 2, a gap row and the rows around us.
+        $sorted = @($rows | Sort-Object Rank)
+        if ($me.Rank -le 4) { $pick = @($sorted | Select-Object -First 6) }
+        else {
+            $i = [array]::IndexOf($sorted, $me)
+            $lo = [Math]::Max(3, [Math]::Min($i - 1, $sorted.Count - 3))
+            $pick = @($sorted[0], $sorted[1], $null) + @($sorted[$lo..([Math]::Min($lo + 2, $sorted.Count - 1))])
+        }
+        $tt = 'league=' + (Clean ([string]$st.abbreviation)) + "`r`n"; $us = 0
+        for ($k = 0; $k -lt 6; $k++) {
+            $r0 = $(if ($k -lt $pick.Count) { $pick[$k] } else { $null })
+            if ($r0) {
+                if ($r0.Id -eq [string]$TeamId) { $us = $k + 1 }
+                $tt += "r$($k + 1)=$($r0.Rank)|$($r0.Name)|$($r0.GP)|$($r0.GD)|$($r0.Pts)`r`n"
+            } elseif ($k -lt $pick.Count) { $tt += "r$($k + 1)=|···|||`r`n" } else { $tt += "r$($k + 1)=||||`r`n" }
+        }
+        $tt += "us=$us`r`n"
+        Write-Utf8 (Join-Path $DataDir 'table.txt') $tt
     }
 } catch { }
 

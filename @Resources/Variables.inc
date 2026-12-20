@@ -53,3 +53,7 @@ CalendarUrl=
 
 ; ---- Focus timer length in minutes (click the clock in the open panel to start or stop) ----
 FocusMinutes=25
+; Game mode: 1 = go quiet while a full-screen app (game, video) is in front, 0 = off
+GameSet=1
+; Hover details: 1 = show extra info when you point at parts of the widget, 0 = off
+HoverTips=1

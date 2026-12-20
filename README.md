@@ -11,14 +11,16 @@ It sits at the top of your screen as a tiny pill showing the time and weather. C
 
 ## What's inside
 
-- 🕒 Clock, weather and a rain forecast
-- 💻 CPU, memory, disk, battery and network
+- 🕒 Clock, weather and a rain forecast that warns you before it starts
+- 💻 CPU, memory, disk, battery and network (hover to see what's hogging it)
 - 🎵 What's playing, with play/pause/skip
-- ⚽ Your football team's next match, with a live score on match day (Barça by default, but any club works)
+- ⚽ Your football team's next match and league table, with live score, cards, VAR and a match timeline on match day (Barça by default, but any club works)
 - 🟩 Your GitHub contribution graph and streak
-- 🔐 Security news, plus **Ada**, a local AI that explains stories and answers quick questions
+- 🔐 Security news, plus **Ada**, a local AI that explains stories and answers quick questions. She knows what's on your widget, and you can paste a CVE, an error code or a link for her to explain
+- 📝 Quick notes: type `note: buy milk` in the Ask box, `notes` to see them
 - 📅 Your next calendar events
 - 🍅 A focus timer: click the clock to start one
+- 🎮 Game mode: it goes quiet while a game or full-screen video runs, then tells you what you missed
 
 There are also a few small surprises: the pill dozes off when you're away, snow falls in December, leaves fall in autumn, and it cheers when your team wins.
 
@@ -36,7 +38,7 @@ That's it.
 
 ## Optional extras
 
-- **Ada:** install [Ollama](https://ollama.com) and run `ollama pull qwen3:8b`. Everything Ada does stays on your PC.
+- **Ada:** install [Ollama](https://ollama.com) and run `ollama pull qwen3:8b`. Ada runs on your PC; she only goes online to read a link or CVE you paste.
 - **Now playing:** install the [WebNowPlaying plugin](https://github.com/keifufu/WebNowPlaying-Rainmeter/releases) **3.0.0-alpha.4**. Copy the x64 DLL to `%APPDATA%\Rainmeter\Plugins\WebNowPlaying.dll`. For browser music, also add its browser extension.
 
 Without them, the widget works fine and those parts just stay quiet.
