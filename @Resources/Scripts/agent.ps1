@@ -250,7 +250,8 @@ try {
         $left = $kick - (Get-Date)
         if ($left.TotalMinutes -le 0) { $rel = 'live' }
         elseif ($left.TotalHours -lt 24) { $rel = 'in {0}h {1}m' -f [int][math]::Floor($left.TotalHours), $left.Minutes }
-        else { $rel = 'in {0}d {1}h' -f [int][math]::Floor($left.TotalDays), $left.Hours }
+        elseif ($left.TotalHours -lt 48) { $rel = 'in {0}d {1}h' -f [int][math]::Floor($left.TotalDays), $left.Hours }
+        else { $d = [int][math]::Round($left.TotalDays); $rel = "in $d days" }
         $state.m_when = $kick.ToString('ddd d MMM · ' + $TF, $Inv) + ' · ' + $rel
         $venue = Clean ([string]$s.c.venue.fullName)
         $venue = $venue -replace '^Spotify ', ''
@@ -609,7 +610,8 @@ try {
             $lo = [Math]::Max(3, [Math]::Min($i - 1, $sorted.Count - 3))
             $pick = @($sorted[0], $sorted[1], $null) + @($sorted[$lo..([Math]::Min($lo + 2, $sorted.Count - 1))])
         }
-        $tt = 'league=' + (Clean ([string]$st.abbreviation)) + "`r`n"; $us = 0
+        $lgName = Comp-Name (Clean ([string]$st.name)); if (-not $lgName) { $lgName = Clean ([string]$st.abbreviation) }
+        $tt = 'league=' + $lgName + "`r`n"; $us = 0
         for ($k = 0; $k -lt 6; $k++) {
             $r0 = $(if ($k -lt $pick.Count) { $pick[$k] } else { $null })
             if ($r0) {
@@ -626,7 +628,7 @@ try {
 $now = Get-Date
 $part = if ($now.Hour -ge 5 -and $now.Hour -lt 12) { 'morning' } elseif ($now.Hour -ge 12 -and $now.Hour -lt 17) { 'afternoon' } elseif ($now.Hour -ge 17 -and $now.Hour -lt 22) { 'evening' } else { 'night' }
 $today = $now.ToString('yyyy-MM-dd', $Inv)
-$cacheKey = "$today $part|ollama5|$Clock24$TempF$TeamId|"
+$cacheKey = "$today $part|ollama6|$Clock24$TempF$TeamId|"
 $cachePath = Join-Path $DataDir 'morning.txt'
 $cached = ''
 if (Test-Path $cachePath) { $cached = [IO.File]::ReadAllText($cachePath) }
@@ -651,13 +653,14 @@ if ($cached.StartsWith($cacheKey)) {
     # garbled them); the model only turns the security headline into one plain sentence.
     $parts = @()
     if ($state.cond) {
-        $wx = "$($state.cond) and $($state.temp)"
+        $wx = "$($state.cond)"
         $tNow = 0; $hi = $null; $lo = $null
         [void][int]::TryParse(($state.temp -replace '[^\d-]', ''), [ref]$tNow)
         if ($state.hilo -match 'H (-?\d+)° L (-?\d+)°') { $hi = [int]$Matches[1]; $lo = [int]$Matches[2] }
         if ($null -ne $hi -and $now.Hour -ge 5 -and $now.Hour -lt 15 -and $hi -gt $tNow + 1) { $wx += ", up to $hi° later" }
         elseif ($null -ne $lo -and ($now.Hour -ge 17 -or $now.Hour -lt 5) -and $lo -lt $tNow - 1) { $wx += ", dropping to $lo° tonight" }
-        $parts += "$wx."
+        # A bare condition ("Cloudy.") only repeats the header: say it only when there is nothing else to say.
+        if ($wx -ne $state.cond -or -not ($state.m_title -and $matchWhen)) { $parts += "$wx." }
     }
     if ($state.m_title -and $matchWhen) {
         $teams = $state.m_title -replace ' vs ', ' play '

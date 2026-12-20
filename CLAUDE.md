@@ -214,3 +214,15 @@ Left to do / not verified:
 - Hover boxes must not nest either (both tooltips show): MeterMatchHit is 238 wide and MeterTableHit sits beside it (x 254, 68×46); the header hit has no tooltip (it contains the clock and weather hits); the rain line is part of the weather tooltip (MeasureRainMax sets MeterWxHit's ToolTipText), MeterRain has none.
 - **Hover details switch** (Settings > Display, right half of the Game mode row, user asked 2026-12-20): `HoverTips` (Variables.inc 1, toggle writes Local.inc via `[MeasureHoverNext:0]`). Every tooltip meter outside the settings view has `ToolTipHidden=(1-#HoverTips#)`; add it to any new one.
 - agent.ps1 starts each run from the last state.txt (so a network error doesn't blank the widget); `m_won` and `gh_anniv` are reset right after, because carrying them over kept the trophy past midnight (fixed 2026-12-20).
+
+## Polish pass (2026-12-20, user asked for all ten small fixes)
+
+- Ada's line has no current temperature any more (the header shows it live; the line is cached for hours and contradicted it): "Clear night, dropping to 12° tonight." A bare condition is left out when there's a match sentence. Cache key `ollama6`.
+- Match countdown: "in 13 days" when 2+ days away, "in 1d 5h" / "in 3h 20m" closer. Mini table league name through `Comp-Name` ("La Liga", not "LALIGA").
+- Network value: `MeasureNetIn` IfConditions set MeterNetVal to "N B/s", "N KB/s" or "N.N MB/s" (no AutoScale, no ".0").
+- Idle player (`MeasureWNPTitle` = "Nothing playing" -> `NPIdle=1`, `PlayFill=Dim`): prev/next at ImageAlpha 90, play circle in Dim, position/bar/duration moved off-window.
+- History arrows hidden until there are 2 answers (`-2000*([MeasureHN:]<2)`). History footer time follows `Clock24` (ask.ps1 `-Clock24`).
+- Ask hint rotates on each open (`MeasureHintPick` from Open0, `AskHint`): RDP example / paste a CVE, link or error code / type note: …
+- Display settings help text is one line.
+- Second story has its own "Explain with Ada" (`MeterExplain2Icon/Link`, group H2, y 490-493): sets `ExplainItem 2` (ask.ps1 `-Item`) and `ExplainAbout " · second story"` in the explanation footer; the box replaces story 2 as before.
+- **Restarting without a terminal tab**: `Rainmeter.exe "!Execute [...]"` from this app's shell doesn't hand over (it started a second, hanging Rainmeter.exe that had to be stopped), and `!SetOption` on a RunCommand measure's Parameter is ignored by the plugin (it ran the old command). Ask the user to use right-click > Restart widget instead.

@@ -13,7 +13,9 @@ param(
     [ValidateSet('ask', 'explain', 'clear')][string]$Mode = 'ask',
     [string]$DataDir = (Join-Path $PSScriptRoot '..\data'),
     [string]$Model = 'qwen3:8b',
-    [string]$OllamaUrl = 'http://localhost:11434'
+    [string]$OllamaUrl = 'http://localhost:11434',
+    [int]$Item = 1,        # explain: which headline (1 or 2)
+    [int]$Clock24 = 0      # times in the history footer follow the clock setting
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,7 +73,7 @@ function Add-History([string]$q, [string]$a, [bool]$widget) {
     for ($i = 1; $i -le 5; $i++) { if ($old["q$i"]) { $items += [pscustomobject]@{ q = $old["q$i"]; a = $old["a$i"]; f = $old["f$i"] } } }
     $qs = (OneLine $q) -replace '"', '”'
     $short = $(if ($qs.Length -gt 48) { $qs.Substring(0, 47).TrimEnd() + '…' } else { $qs })
-    $f = "↻ $short · " + (Get-Date).ToString('t')
+    $f = "↻ $short · " + (Get-Date).ToString($(if ($Clock24 -eq 1) { 'H:mm' } else { 'h:mm tt' }), $Inv)
     if ($widget) { $f += ' · from your widget' }
     $items = @([pscustomobject]@{ q = $qs; a = ((OneLine $a) -replace '"', '”'); f = $f }) + $items
     $txt = "n=$([Math]::Min(5, $items.Count))`r`n"
@@ -116,7 +118,7 @@ function Ollama-Error($e) {
 # ================================================================ explain
 if ($Mode -eq 'explain') {
     $out = Join-Path $DataDir 'explain.txt'
-    $headline = Read-Key (Join-Path $DataDir 'state.txt') 'n1_title'
+    $headline = Read-Key (Join-Path $DataDir 'state.txt') $(if ($Item -eq 2) { 'n2_title' } else { 'n1_title' })
     if (-not $headline) { Write-Utf8 $out 'No headline to explain yet.'; exit }
     $system = 'You explain a security headline to a developer in plain English, in at most 190 characters total. ' +
               'Reply as JSON with two fields. "what": one sentence under 100 characters, what is happening and who is affected, in everyday words. ' +
