@@ -16,7 +16,8 @@ param(
     [int]$TempF = 0,
     [string]$Model = 'qwen3:8b',
     [string]$OllamaUrl = 'http://localhost:11434',
-    [string]$CalendarUrl = ''
+    [string]$CalendarUrl = '',
+    [string]$AppVersion = ''     # the widget's version (Variables.inc WidgetVersion), for the update check
 )
 
 $ErrorActionPreference = 'Stop'
@@ -762,7 +763,30 @@ try {
     $models = @($tags.models | ForEach-Object { [string]$_.name })
     if ($models -contains $Model -or $models -contains "${Model}:latest") { Set-Health 'ada' 'ok' "Ollama · $Model ready" $true }
     else { Set-Health 'ada' 'warn' "Ollama runs, but $Model isn't installed" $true }
-} catch { Set-Health 'ada' 'bad' 'Not running · start Ollama' $false }
+} catch {
+    $installed = (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe')) -or (Get-Command ollama -ErrorAction SilentlyContinue)
+    if ($installed -or $OllamaUrl -notmatch '^https?://(localhost|127\.0\.0\.1)(:|/|$)') { Set-Health 'ada' 'bad' 'Not running · start Ollama' $false }
+    else { Set-Health 'ada' 'warn' 'Not installed · get it at ollama.com' $false }
+}
+# ---------------------------------------------------------------- update check (GitHub releases, about once a day)
+# data\update.txt: new (1 when a newer release exists), latest, url, checked. A failed check is retried next run.
+try {
+    $upPath = Join-Path $DataDir 'update.txt'
+    $up = @{}
+    if (Test-Path $upPath) { foreach ($line in [IO.File]::ReadAllLines($upPath)) { $i = $line.IndexOf('='); if ($i -gt 0) { $up[$line.Substring(0, $i)] = $line.Substring($i + 1) } } }
+    $due = $true
+    if ($up['checked']) { try { $due = ((Get-Date) - [datetime]::ParseExact($up['checked'], 'yyyy-MM-dd HH:mm', $Inv)).TotalHours -ge 20 } catch { } }
+    if ($due -and $AppVersion) {
+        try {
+            $rel = Invoke-RestMethod -Uri 'https://api.github.com/repos/Givemeboga/Gl1tchDash/releases/latest' -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 15
+            $up['latest'] = ([string]$rel.tag_name).TrimStart('v'); $up['url'] = [string]$rel.html_url
+            $up['checked'] = (Get-Date).ToString('yyyy-MM-dd HH:mm', $Inv)
+        } catch { }
+    }
+    $new = 0
+    try { if ($AppVersion -and $up['latest'] -and ([version]$up['latest'] -gt [version]$AppVersion)) { $new = 1 } } catch { }
+    Write-Utf8 $upPath ("new=$new`r`nlatest=$($up['latest'])`r`nurl=$($up['url'])`r`nchecked=$($up['checked'])`r`n")
+} catch { }
 if ($netOk) { Set-Health 'inet' 'ok' 'Online' $true } else { Set-Health 'inet' 'bad' 'Offline' $false }
 $bytes = (Get-ChildItem -Path $DataDir -File -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum
 $health['size'] = 'Data folder {0:N1} MB · old files cleared each run' -f ($bytes / 1MB)

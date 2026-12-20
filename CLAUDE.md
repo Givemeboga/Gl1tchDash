@@ -221,7 +221,7 @@ Left to do / not verified:
 - Ada's line has no current temperature any more (the header shows it live; the line is cached for hours and contradicted it): "Clear night, dropping to 12° tonight." A bare condition is left out when there's a match sentence. Cache key `ollama6`.
 - Match countdown: "in 13 days" when 2+ days away, "in 1d 5h" / "in 3h 20m" closer. Mini table league name through `Comp-Name` ("La Liga", not "LALIGA").
 - Network value: `MeasureNetIn` IfConditions set MeterNetVal to "N B/s", "N KB/s" or "N.N MB/s" (no AutoScale, no ".0").
-- Idle player (`MeasureWNPTitle` = "Nothing playing" -> `NPIdle=1`, `PlayFill=Dim`): prev/next at ImageAlpha 90, play circle in Dim, position/bar/duration moved off-window.
+- Idle player (`MeasureNPIdle`, a String measure of the title, = "Nothing playing" -> `NPIdle=1`, `PlayFill=Dim`; IfMatch on the WNP plugin measure itself never fired): prev/next at ImageAlpha 90, play circle in Dim, position/bar/duration moved off-window.
 - History arrows hidden until there are 2 answers (`-2000*([MeasureHN:]<2)`). History footer time follows `Clock24` (ask.ps1 `-Clock24`).
 - Ask hint rotates on each open (`MeasureHintPick` from Open0, `AskHint`): RDP example / paste a CVE, link or error code / type note: …
 - Display settings help text is one line.
@@ -240,3 +240,12 @@ Left to do / not verified:
 - `tools/build-rmskin.ps1 -Version x.y.z` -> `dist/Gl1tchDash_x.y.z.rmskin` (dist/ is git-ignored). Zip of RMSKIN.ini + `Skins/Gl1tchDash/<git ls-files>` minus .git*, CLAUDE.md, docs/, tools/, from the working tree (so the UTF-16 files stay UTF-16), then the 16-byte footer (int64 zip size, flags 0, "RMSKIN\0"). `VariableFiles=Gl1tchDash\@Resources\Local.inc` keeps settings on update; data/ (notes, history, stats) goes to Rainmeter's @Backup on "Backup and replace".
 - Plugins are not bundled (third-party unsigned DLLs; a package with plugins must carry 32- and 64-bit copies); the README's optional extras explain them.
 - Checked 2026-12-20: SkinInstaller.exe showed Name/Author/Version 1.0.0, "Backup and replace", load included skin; cancelled without installing. Not installed on a clean PC yet.
+
+## For people installing it (2026-12-20, user picked 1-5)
+
+- **First run:** `SetupDone` (Variables.inc 0; Done in Settings writes 1 to Local.inc; the user's Local.inc has 1). `MeasureFirstRun` (load) runs `!SetWindowPosition 50% 0` (centres the anchor = box centre; verified). Pill state 20 "Click to set me up"; Open0 runs `MeasureSetupOpen` (Calc, sets SetOn 1 / SetTab 1). A conditional `!SetVariable SetOn ((#SetupDone#=0) ? 1 : #SetOn#)` inside Open0 did nothing, so use a Calc for decisions in ActionTimer steps. Title `[#SetTitle[#SetupDone]]`.
+- **Ada without Ollama:** ask.ps1 `Find-Ollama` (`%LOCALAPPDATA%\Programs\Ollama\ollama app.exe`, else PATH). `Ensure-Ollama` (ask/explain only, not warm, localhost only) starts it and waits up to 20 s. `Ollama-Error`: not installed -> install link + `ollama pull <model>`; installed -> "didn't start, open it from the Start menu". Health `ada` = warn "Not installed". Auto-start not tested (would quit the user's Ollama).
+- **Update check:** agent.ps1 `-AppVersion #WidgetVersion#` (Variables.inc `WidgetVersion`), GitHub `releases/latest` at most every 20 h -> `data/update.txt` (new, latest, url, checked). `MeasureUpd` (+ Flag/Ver/Url, enabled by MeasureAgent's FinishAction) sets `UpdNew`; pill state 19 "↑ Update x" until the panel opens (`UpdSeen`); MeasureStale IfCondition3 shows "Update x ↗" in the footer (AskW 480), `MeterUpdHit` opens the release page.
+- **Releases:** `.github/workflows/release.yml` builds on a `v*` tag push (windows-latest, Windows PowerShell) and creates the release or uploads to it. The build stamps `WidgetVersion=<tag>` into the packaged Variables.inc. Bump `WidgetVersion` in Variables.inc too before tagging, so git-clone users get the right version.
+- **Other screens:** only one monitor here, and the user's scaling wasn't changed. glass.ps1 ran fine at 1366×768, 1920×1080 and 3840×2160. `AutoSelectScreen=1` so #SCREENAREA*# follow the widget's monitor (glass position on a second monitor). Not handled: wallpaper style Span (22) across monitors.
+- Verified on screen 2026-12-20: welcome Settings on first open, set-up chip, update chip + footer link (faked 1.2.0), idle player; log clean.

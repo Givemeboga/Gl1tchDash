@@ -3,6 +3,7 @@
 # the zip's size (8 bytes, little-endian), a flags byte (0) and "RMSKIN" + a zero byte.
 # Only files tracked by git go in, so data\ and your own Local.inc never do.
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tools\build-rmskin.ps1 -Version 1.0.0
+# The release workflow (.github/workflows/release.yml) runs this for every v* tag.
 
 param([string]$Version = '1.0.0')
 
@@ -33,6 +34,15 @@ try {
     $w.Write($ini); $w.Close()
     foreach ($f in $files) {
         # The working-tree copy: Dash.ini and Variables.inc are UTF-16 there, as Rainmeter wants them.
+        if ($f -eq '@Resources/Variables.inc') {
+            # Stamp the version, so the widget's update check knows what it is.
+            $vt = [IO.File]::ReadAllText((Join-Path $root $f), [Text.Encoding]::Unicode)
+            $vt = [regex]::Replace($vt, '(?m)^WidgetVersion=.*$', "WidgetVersion=$Version")
+            $e = $zip.CreateEntry("Skins/Gl1tchDash/$f")
+            $w = New-Object IO.StreamWriter($e.Open(), (New-Object Text.UnicodeEncoding $false, $true))
+            $w.Write($vt); $w.Close()
+            continue
+        }
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $root $f), "Skins/Gl1tchDash/$f", 'Optimal') | Out-Null
     }
 } finally { $zip.Dispose() }

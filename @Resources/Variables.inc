@@ -57,3 +57,7 @@ FocusMinutes=25
 GameSet=1
 ; Hover details: 1 = show extra info when you point at parts of the widget, 0 = off
 HoverTips=1
+; First run: 0 opens the settings with a welcome line the first time the panel opens; Done sets it to 1 in Local.inc
+SetupDone=0
+; The widget's version, for the update check (the installer build stamps the release's version here)
+WidgetVersion=1.1.0

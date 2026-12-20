@@ -52,7 +52,7 @@ There are also a few small surprises: the pill dozes off when you're away, snow 
 2. Download `Gl1tchDash_x.y.z.rmskin` from [Releases](https://github.com/Givemeboga/Gl1tchDash/releases) and double-click it, then click **Install**.
 3. Open the panel, click the ⚙️ gear and set your city, team and GitHub name.
 
-That's it. Installing a newer version keeps your settings.
+That's it. The widget tells you when a new version is out, and installing it keeps your settings.
 
 <details>
 <summary>Or with git</summary>

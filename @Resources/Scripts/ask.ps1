@@ -92,7 +92,33 @@ function Add-History([string]$q, [string]$a, [bool]$widget) {
     Write-Utf8 $histPath $txt
 }
 
+function Find-Ollama {
+    # The installed app (per-user installer), else ollama.exe on PATH; $null when Ollama isn't installed.
+    $app = Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe'
+    if (Test-Path -LiteralPath $app) { return $app }
+    $cmd = Get-Command ollama -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($cmd) { return $cmd.Source }
+    return $null
+}
+$script:ollamaChecked = $false
+function Ensure-Ollama {
+    # Installed but not running (and on this PC): start it and wait up to 20 s. Only for a question you asked,
+    # never for the warm-up, so quitting Ollama on purpose sticks.
+    if ($script:ollamaChecked) { return }
+    $script:ollamaChecked = $true
+    if ($OllamaUrl -notmatch '^https?://(localhost|127\.0\.0\.1)(:|/|$)') { return }
+    try { Invoke-RestMethod -Uri "$OllamaUrl/api/tags" -TimeoutSec 3 | Out-Null; return } catch {}
+    $app = Find-Ollama
+    if (-not $app) { return }
+    if ($app -like '*ollama app.exe') { Start-Process -FilePath $app } else { Start-Process -FilePath $app -ArgumentList 'serve' -WindowStyle Hidden }
+    for ($i = 0; $i -lt 20; $i++) {
+        Start-Sleep -Seconds 1
+        try { Invoke-RestMethod -Uri "$OllamaUrl/api/tags" -TimeoutSec 2 | Out-Null; return } catch {}
+    }
+}
+
 function Ask-Model([string]$system, [string]$prompt, [int]$limit, [bool]$json) {
+    Ensure-Ollama
     $body = @{ model = $Model; system = $system; prompt = $prompt; stream = $false; keep_alive = '15m'; options = @{ num_predict = $limit; temperature = 0.3 } }
     if ($json) { $body.format = 'json' }
     if ($Model -match '(?i)qwen3|deepseek-r1|gpt-oss|magistral') { $body.think = $false }   # thinking models: answer directly
@@ -120,7 +146,10 @@ function Ollama-Error($e) {
     $msg = $e.Exception.Message
     if ($msg -match '(?i)not found|404') { return "Model '$Model' isn't installed. Run: ollama pull $Model" }
     if ($msg -match '(?i)timed out|timeout') { return 'Ada took too long to answer (the model may still be loading). Try again.' }
-    return "Can't reach Ollama at $OllamaUrl. Is it running? (ollama serve)"
+    $local = $OllamaUrl -match '^https?://(localhost|127\.0\.0\.1)(:|/|$)'
+    if ($local -and -not (Find-Ollama)) { return "Ada needs Ollama, a free app that runs her on your PC. Install it from ollama.com, then run: ollama pull $Model" }
+    if ($local) { return "Ollama is installed but didn't start. Open it from the Start menu, then ask again." }
+    return "Can't reach Ollama at $OllamaUrl. Is it running there?"
 }
 
 # ================================================================ explain

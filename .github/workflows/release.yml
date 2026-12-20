@@ -1,0 +1,32 @@
+# Builds the one-click installer for every version tag (v1.2.0) and attaches it to that tag's release.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+jobs:
+  rmskin:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the .rmskin
+        shell: powershell
+        run: |
+          $v = '${{ github.ref_name }}'.TrimStart('v')
+          ./tools/build-rmskin.ps1 -Version $v
+
+      - name: Publish the release
+        shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = '${{ github.ref_name }}'
+          $file = Get-ChildItem dist\*.rmskin | Select-Object -First 1
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) { gh release upload $tag $file.FullName --clobber }
+          else { gh release create $tag $file.FullName --title "Gl1tchDash $($tag.TrimStart('v'))" --generate-notes }
