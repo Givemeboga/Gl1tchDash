@@ -234,3 +234,9 @@ Left to do / not verified:
 - Progress row: `MeterNPBar` X/W follow `[MeterNPPos:W]` / `[MeterNPDur:W]` (8 px gaps), so "1:00:37" doesn't run into the bar; position/duration drop a leading zero on hours.
 - Ada warm-up: `ask.ps1 -Mode warm` (empty `/api/generate`, `keep_alive 15m`; ask/explain also send `keep_alive 15m`). Run from Open0 via Arm-guarded `MeasureWarmGate` (at most every 600 s, `WarmAt`) -> `MeasureWarmRun`. The model holds ~5.5 GB of GPU memory while loaded.
 - Paused when covered: pill state 18 (`Hid=1`, ranks just below game mode) stops Fx lists 1/6 and the Audio group and sets `FxPaused`; IfCondition20 restarts the ticker once when the state leaves 18 (not into 16, game mode handles its own). Measured with music on: closed, visible 5.6-6.7%, covered 3.8-4%; the watcher costs 0.2% (80 MB).
+
+## Installer (2026-12-20, user asked)
+
+- `tools/build-rmskin.ps1 -Version x.y.z` -> `dist/Gl1tchDash_x.y.z.rmskin` (dist/ is git-ignored). Zip of RMSKIN.ini + `Skins/Gl1tchDash/<git ls-files>` minus .git*, CLAUDE.md, docs/, tools/, from the working tree (so the UTF-16 files stay UTF-16), then the 16-byte footer (int64 zip size, flags 0, "RMSKIN\0"). `VariableFiles=Gl1tchDash\@Resources\Local.inc` keeps settings on update; data/ (notes, history, stats) goes to Rainmeter's @Backup on "Backup and replace".
+- Plugins are not bundled (third-party unsigned DLLs; a package with plugins must carry 32- and 64-bit copies); the README's optional extras explain them.
+- Checked 2026-12-20: SkinInstaller.exe showed Name/Author/Version 1.0.0, "Backup and replace", load included skin; cancelled without installing. Not installed on a clean PC yet.

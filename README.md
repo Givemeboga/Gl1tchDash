@@ -49,14 +49,20 @@ There are also a few small surprises: the pill dozes off when you're away, snow 
 ## Install
 
 1. Install [Rainmeter](https://www.rainmeter.net).
-2. Clone this into your Rainmeter skins folder:
-   ```powershell
-   git clone https://github.com/Givemeboga/Gl1tchDash "$env:USERPROFILE\Documents\Rainmeter\Skins\Gl1tchDash"
-   ```
-3. In Rainmeter, click **Refresh all**, then load **Gl1tchDash > Dash > Dash.ini**.
-4. Open the panel, click the ⚙️ gear and set your city, team and GitHub name.
+2. Download `Gl1tchDash_x.y.z.rmskin` from [Releases](https://github.com/Givemeboga/Gl1tchDash/releases) and double-click it, then click **Install**.
+3. Open the panel, click the ⚙️ gear and set your city, team and GitHub name.
 
-That's it.
+That's it. Installing a newer version keeps your settings.
+
+<details>
+<summary>Or with git</summary>
+
+```powershell
+git clone https://github.com/Givemeboga/Gl1tchDash "$env:USERPROFILE\Documents\Rainmeter\Skins\Gl1tchDash"
+```
+
+Then in Rainmeter click **Refresh all** and load **Gl1tchDash > Dash > Dash.ini**. To build the installer yourself: `powershell -ExecutionPolicy Bypass -File tools\build-rmskin.ps1 -Version 1.0.0` (it lands in `dist\`).
+</details>
 
 ## Optional extras
 
