@@ -103,6 +103,8 @@ if (Test-Path $statePath) {
         }
     }
 }
+# Day-only flags are worked out fresh on every run (carrying them over kept yesterday's trophy after midnight).
+$state.m_won = ''; $state.gh_anniv = '0'
 
 # ---------------------------------------------------------------- weather
 try {

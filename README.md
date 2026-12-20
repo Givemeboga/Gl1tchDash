@@ -5,7 +5,7 @@ A little desktop widget for Windows I made when I was bored. It's built with [Ra
 It sits at the top of your screen as a tiny pill showing the time and weather. Click it and it pops open into a panel with your day at a glance.
 
 <p align="center">
-  <img src="docs/pill.png" alt="The closed pill" width="180"><br><br>
+  <img src="docs/pill.png" alt="The closed pill" width="258"><br><br>
   <img src="docs/panel.png" alt="The open panel" width="683">
 </p>
 
@@ -23,6 +23,28 @@ It sits at the top of your screen as a tiny pill showing the time and weather. C
 - 🎮 Game mode: it goes quiet while a game or full-screen video runs, then tells you what you missed
 
 There are also a few small surprises: the pill dozes off when you're away, snow falls in December, leaves fall in autumn, and it cheers when your team wins.
+
+## A closer look
+
+**The pill talks.** When something's up, a little chip appears next to the time: a win, rain on the way, game mode, or what you missed while playing.
+
+<p align="center"><img src="docs/alerts.png" alt="Pill alerts: a win, rain in 20 minutes, game mode, missed alerts" width="460"></p>
+
+**Ada knows your widget.** Ask her if it'll rain or when the match is, and she answers from what's on screen. Paste a CVE, an error code or a link and she explains it, and the ‹ › arrows bring back your last answers.
+
+<p align="center"><img src="docs/ada.png" alt="Ada explaining a CVE, tagged exploited and installed" width="683"></p>
+
+**Quick notes.** Type `note: water the plants` in the Ask box. Type `notes` to see them and tick them off.
+
+<p align="center"><img src="docs/notes.png" alt="Quick notes under the Ask box" width="683"></p>
+
+**League table.** Click your team's position on the match card to see the table for a few seconds.
+
+<p align="center"><img src="docs/table.png" alt="Mini league table" width="340"></p>
+
+**Point at things.** Hover the stats, weather or match for details, like the programs using the most CPU. Don't like it? Turn **Hover details** off in the settings.
+
+<p align="center"><img src="docs/settings.png" alt="Settings, Display tab" width="683"></p>
 
 ## Install
 

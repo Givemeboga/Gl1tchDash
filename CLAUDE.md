@@ -180,7 +180,7 @@ Left to do / not verified:
 - Settings: help text `MeterSetHelp1/2` at y 428 on the General and Display tabs.
 - Verified on screen: all of the above incl. a faked long title and faked offline state; log clean except the one-off RegExp -8 on the first load after a state.txt key is added.
 - The user switched to the dark theme themselves at 20:23 (Local.inc `ThemeCode=1`); not a bug.
-- `docs/panel.png` in the README still shows the old design.
+- README shots in `docs/` (2026-12-20): pill, alerts (trophy/rain/game/missed), panel, ada, notes, table, settings. Taken with `capture.ps1` (window only, plain backdrop) and faked states; crop 2 rows off the bottom of panel shots (the window is 2 px taller than the shape and shows the desktop there).
 
 ## Live match details (2026-12-19, user approved `data/mockup-live.html`)
 
@@ -213,3 +213,4 @@ Left to do / not verified:
 - A transparent (alpha 0) shape still shows its tooltip, so hiding a hit area with alpha isn't enough: MeterLiveHit moves off-window when not live (`-2000*(1-#LiveOn#)`), MeterMatchHit and MeterTableHit move off while live.
 - Hover boxes must not nest either (both tooltips show): MeterMatchHit is 238 wide and MeterTableHit sits beside it (x 254, 68×46); the header hit has no tooltip (it contains the clock and weather hits); the rain line is part of the weather tooltip (MeasureRainMax sets MeterWxHit's ToolTipText), MeterRain has none.
 - **Hover details switch** (Settings > Display, right half of the Game mode row, user asked 2026-12-20): `HoverTips` (Variables.inc 1, toggle writes Local.inc via `[MeasureHoverNext:0]`). Every tooltip meter outside the settings view has `ToolTipHidden=(1-#HoverTips#)`; add it to any new one.
+- agent.ps1 starts each run from the last state.txt (so a network error doesn't blank the widget); `m_won` and `gh_anniv` are reset right after, because carrying them over kept the trophy past midnight (fixed 2026-12-20).
