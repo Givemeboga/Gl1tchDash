@@ -13,14 +13,17 @@ It sits at the top of your screen as a tiny pill showing the time and weather. C
 
 - 🕒 Clock, weather and a rain forecast that warns you before it starts
 - 💻 CPU, memory, disk, battery and network (hover to see what's hogging it)
-- 🎵 What's playing, with play/pause/skip
+- 🎵 What's playing, with play/pause/skip (click the progress bar to jump)
 - ⚽ Your football team's next match and league table, with live score, cards, VAR and a match timeline on match day (Barça by default, but any club works)
 - 🟩 Your GitHub contribution graph and streak
 - 🔐 Security news, plus **Ada**, a local AI that explains stories and answers quick questions. She knows what's on your widget, and you can paste a CVE, an error code or a link for her to explain
 - 📝 Quick notes: type `note: buy milk` in the Ask box, `notes` to see them
 - 📅 Your next calendar events
-- 🍅 A focus timer: click the clock to start one
+- 🍅 A focus timer: click the clock to start one, then watch the beads fade minute by minute
+- 🧩 Don't care about football or GitHub? Turn any section off in **Settings > Sections** and the panel shrinks to fit
 - 🎮 Game mode: it goes quiet while a game or full-screen video runs, then tells you what you missed
+
+On battery the animations slow down to save power. On Sunday evening Ada sums up your week; click her line to see it day by day.
 
 There are also a few small surprises: the pill dozes off when you're away, snow falls in December, leaves fall in autumn, and it cheers when your team wins.
 

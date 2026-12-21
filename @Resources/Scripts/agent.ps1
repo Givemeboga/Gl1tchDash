@@ -17,7 +17,8 @@ param(
     [string]$Model = 'qwen3:8b',
     [string]$OllamaUrl = 'http://localhost:11434',
     [string]$CalendarUrl = '',
-    [string]$AppVersion = ''     # the widget's version (Variables.inc WidgetVersion), for the update check
+    [string]$AppVersion = '',    # the widget's version (Variables.inc WidgetVersion), for the update check
+    [int]$AdaOn = 1              # 0 when Ada is turned off in Settings > Sections: no Ollama calls
 )
 
 $ErrorActionPreference = 'Stop'
@@ -668,7 +669,7 @@ if ($cached.StartsWith($cacheKey)) {
         $parts += "$teams $matchWhen."
     }
     $news = ''
-    if ($state.n1_title) {
+    if ($state.n1_title -and $AdaOn) {
         $system = 'Rewrite a security news headline as one short sentence in plain English for a developer: what is happening, in under 16 words. ' +
                   'Keep a product or malware name only if it helps. Use only what the headline says. Present tense, no preamble, no quotes, no markdown, no advice. ' +
                   'Terms: ClickFix = fake error or CAPTCHA pages that trick people into pasting a command; RCE = attackers can run code remotely; ' +
@@ -710,9 +711,16 @@ try {
     $wk = @{}
     if (Test-Path $weekPath) { foreach ($line in [IO.File]::ReadAllLines($weekPath)) { $i = $line.IndexOf('='); if ($i -gt 0) { $wk[$line.Substring(0, $i)] = $line.Substring($i + 1) } } }
     if ($wk['week'] -ne $weekKey) {
-        $wk = @{ week = $weekKey; music = [string]$statMusic; focus = [string]$statFocus }
-        Write-Utf8 $weekPath ("week=$weekKey`r`nmusic=$statMusic`r`nfocus=$statFocus`r`n")
+        # New week: keep the day snapshots (s_<date>), start the totals again
+        $keep = @{}; foreach ($k in $wk.Keys) { if ($k -like 's_*') { $keep[$k] = $wk[$k] } }
+        $wk = $keep; $wk['week'] = $weekKey; $wk['music'] = [string]$statMusic; $wk['focus'] = [string]$statFocus
     }
+    # Day snapshots: music minutes and focus sessions at the first run of each day (kept 15 days),
+    # so the weekly card can show them per day.
+    $todayKey = $now.ToString('yyyy-MM-dd', $Inv)
+    if (-not $wk.ContainsKey("s_$todayKey")) { $wk["s_$todayKey"] = "$statMusic,$statFocus" }
+    $cut = $now.Date.AddDays(-15).ToString('yyyy-MM-dd', $Inv)
+    foreach ($k in @($wk.Keys)) { if ($k -like 's_*' -and $k.Substring(2) -lt $cut) { $wk.Remove($k) } }
     if ($now.DayOfWeek -eq [DayOfWeek]::Sunday -and $now.Hour -ge 17) {
         $bits = @()
         if ($ghCounts -and $ghCounts.Count -gt 0) {
@@ -749,8 +757,61 @@ try {
         $foc = [math]::Max(0, $statFocus - [int]$wk['focus'])
         if ($foc -gt 0) { $bits += $(if ($foc -eq 1) { '1 focus session' } else { "$foc focus sessions" }) }
         if ($bits.Count -gt 0) { $state.morning = 'Your week: ' + ($bits -join ', ') + '.' }
-        Write-Utf8 $weekPath (($wk.Keys | Sort-Object | ForEach-Object { "$_=$($wk[$_])" }) -join "`r`n")
+        # ---- weekly card (data\weekcard.txt): per-day bars Monday..Sunday, totals, change vs last week
+        $snap = @{}
+        foreach ($k in $wk.Keys) { if ($k -like 's_*' -and $wk[$k] -match '^(\d+),(\d+)$') { $snap[$k.Substring(2)] = @([int]$Matches[1], [int]$Matches[2]) } }
+        $snapKeys = @($snap.Keys | Sort-Object)
+        # Value for a day = next snapshot after it (or now) minus its own snapshot; no snapshot = the widget didn't run that day
+        function Day-Delta([string]$day, [int]$idx) {
+            if (-not $snap.ContainsKey($day)) { return 0 }
+            $next = @($snapKeys | Where-Object { $_ -gt $day } | Select-Object -First 1)
+            $end = $(if ($next.Count -gt 0 -and $next[0]) { $snap[$next[0]][$idx] } else { @($statMusic, $statFocus)[$idx] })
+            return [math]::Max(0, $end - $snap[$day][$idx])
+        }
+        $days = 0..6 | ForEach-Object { $monday.AddDays($_).ToString('yyyy-MM-dd', $Inv) }
+        $cDay = @($days | ForEach-Object { if ($ghCounts -and $ghCounts.ContainsKey($_)) { [int]$ghCounts[$_] } else { 0 } })
+        $mDay = @($days | ForEach-Object { Day-Delta $_ 0 })
+        $fDay = @($days | ForEach-Object { Day-Delta $_ 1 })
+        function Bars($vals) { $mx = ($vals | Measure-Object -Maximum).Maximum; if (-not $mx) { $mx = 1 }; ($vals | ForEach-Object { [math]::Round(26 * $_ / $mx) }) -join ',' }
+        $minus = [char]0x2212
+        function Signed($v, [string]$unit) { if ($v -gt 0) { "+$v$unit" } elseif ($v -lt 0) { "$minus$([math]::Abs($v))$unit" } else { '' } }
+        function Hours($min) { $h = [math]::Round($min / 60, 1); if ($h -eq [math]::Floor($h)) { [string][int]$h } else { $h.ToString('0.0', $Inv) } }
+        $lastMon = $monday.AddDays(-7).ToString('yyyy-MM-dd', $Inv)
+        $ct = $(if ($wk['commits']) { [int]$wk['commits'] } else { ($cDay | Measure-Object -Sum).Sum })
+        $cd = ''
+        if ($ghCounts -and $ghCounts.Count -gt 0) {
+            $prev = 0; foreach ($k in $ghCounts.Keys) { if ($k -ge $lastMon -and $k -lt $weekKey) { $prev += $ghCounts[$k] } }
+            $cd = Signed ($ct - $prev) ''
+        }
+        $mt = [math]::Max(0, $statMusic - [int]$wk['music']); $ft = [math]::Max(0, $statFocus - [int]$wk['focus'])
+        $md = ''; $fd = ''
+        if ($snap.ContainsKey($lastMon) -and $snap.ContainsKey($weekKey)) {
+            $pm = $snap[$weekKey][0] - $snap[$lastMon][0]; $pf = $snap[$weekKey][1] - $snap[$lastMon][1]
+            $dm = $mt - $pm
+            if ([math]::Abs($dm) -ge 30) { $md = Signed ([double](Hours ([math]::Abs($dm)))) ' h'; if ($dm -lt 0) { $md = "$minus$(Hours ([math]::Abs($dm))) h" } }
+            $fd = Signed ($ft - $pf) ''
+        }
+        $mtTxt = $(if ($mt -ge 60) { "$(Hours $mt) h" } else { "$mt min" })
+        $resList = @()
+        foreach ($ev in $past) {
+            if (-not $ev -or -not $ev.date) { continue }
+            $evDate = [datetime]::Parse($ev.date, $Inv).ToLocalTime()
+            if ($evDate -lt $monday -or $evDate -gt $now) { continue }
+            $s = Get-Side $ev; $a = Score $s.me; $b = Score $s.opp
+            if ($null -eq $a -or $null -eq $b) { continue }
+            $resList += ('{0} {1}{2}{3}' -f $(if ($a -gt $b) { 'W' } elseif ($a -lt $b) { 'L' } else { 'D' }), $a, [char]0x2013, $b)
+        }
+        if ($resList.Count -gt 0) { $wk['rl'] = $resList -join ' · ' }
+        $resTxt = $(if ($resList.Count -gt 0) { $resList -join ' · ' } elseif ($wk['rl']) { $wk['rl'] } else { 'no match this week' })
+        $best = ''
+        $bi = 0; for ($i = 1; $i -lt 7; $i++) { if ($cDay[$i] -gt $cDay[$bi]) { $bi = $i } }
+        if ($cDay[$bi] -gt 0) { $best = 'Best day: {0} · {1}' -f $monday.AddDays($bi).ToString('dddd', $Inv), $(if ($cDay[$bi] -eq 1) { '1 commit' } else { "$($cDay[$bi]) commits" }) }
+        $sun = $monday.AddDays(6)
+        $range = $(if ($monday.Month -eq $sun.Month) { '{0}{1}{2}' -f $monday.Day, [char]0x2013, $sun.ToString('d MMM', $Inv) } else { '{0}{1}{2}' -f $monday.ToString('d MMM', $Inv), [char]0x2013, $sun.ToString('d MMM', $Inv) })
+        $card = "range=$range`r`nc=$(Bars $cDay)`r`nm=$(Bars $mDay)`r`nf=$(Bars $fDay)`r`nct=$ct`r`ncd=$cd`r`nmt=$mtTxt`r`nmd=$md`r`nft=$ft`r`nfd=$fd`r`nres=$resTxt`r`nbest=$best`r`n"
+        Write-Utf8 (Join-Path $DataDir 'weekcard.txt') $card
     }
+    Write-Utf8 $weekPath ((($wk.Keys | Sort-Object | ForEach-Object { "$_=$($wk[$_])" }) -join "`r`n") + "`r`n")
 } catch { }
 
 # ---------------------------------------------------------------- write
@@ -758,7 +819,8 @@ try {
 if ($netOk) { $state.net_at = Stamp; $state.net_time = (Get-Date).ToString($TF, $Inv) }
 $state.updated = (Get-Date).ToString($TF, $Inv)
 # Ollama: is it running, and is the model installed?
-try {
+if (-not $AdaOn) { Set-Health 'ada' 'off' 'Turned off in Settings > Sections' $false }
+else { try {
     $tags = Get-Json "$OllamaUrl/api/tags" 4
     $models = @($tags.models | ForEach-Object { [string]$_.name })
     if ($models -contains $Model -or $models -contains "${Model}:latest") { Set-Health 'ada' 'ok' "Ollama · $Model ready" $true }
@@ -767,7 +829,7 @@ try {
     $installed = (Test-Path -LiteralPath (Join-Path $env:LOCALAPPDATA 'Programs\Ollama\ollama app.exe')) -or (Get-Command ollama -ErrorAction SilentlyContinue)
     if ($installed -or $OllamaUrl -notmatch '^https?://(localhost|127\.0\.0\.1)(:|/|$)') { Set-Health 'ada' 'bad' 'Not running · start Ollama' $false }
     else { Set-Health 'ada' 'warn' 'Not installed · get it at ollama.com' $false }
-}
+} }
 # ---------------------------------------------------------------- update check (GitHub releases, about once a day)
 # data\update.txt: new (1 when a newer release exists), latest, url, checked. A failed check is retried next run.
 try {

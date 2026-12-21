@@ -57,6 +57,12 @@ FocusMinutes=25
 GameSet=1
 ; Hover details: 1 = show extra info when you point at parts of the widget, 0 = off
 HoverTips=1
+; Sections shown in the panel (Settings > Sections): 1 shown, 0 hidden. A hidden section also stops its pill alerts.
+ShowMusic=1
+ShowFoot=1
+ShowGh=1
+ShowNews=1
+ShowAda=1
 ; First run: 0 opens the settings with a welcome line the first time the panel opens; Done sets it to 1 in Local.inc
 SetupDone=0
 ; The widget's version, for the update check (the installer build stamps the release's version here)
