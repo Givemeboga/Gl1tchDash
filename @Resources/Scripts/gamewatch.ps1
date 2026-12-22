@@ -115,7 +115,7 @@ public static class GwWin {
 # Runs on its own thread so the pill comes up at once. It reads the mouse position only while the line shows or the
 # pill is up, and moves the widget's window in front of the app and back behind it. Rainmeter's own settings
 # (position, always on top) are never touched. The animations are MeasureRev's lists in Dash.ini.
-Add-Type @'
+Add-Type -ReferencedAssemblies System.Drawing @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -176,6 +176,7 @@ public static class GwPeek {
         cfg = config; rm = pid; int cut = config.LastIndexOf('\\');
         mark = config.Substring(0, cut) + "\\Marker"; markEnd = "\\" + mark + "\\Marker.ini";
         skinEnd = "\\" + config + "\\" + config.Substring(cut + 1) + ".ini";
+        Clean();
         var t = new Thread(Loop); t.IsBackground = true; t.Start();
     }
     static void Loop() {
@@ -206,13 +207,98 @@ public static class GwPeek {
     static bool Under(IntPtr s, IntPtr w) {
         return w != IntPtr.Zero && IsWindow(w) && (GetWindowLong(w, -20) & 8) == 0 && SetWindowPos(s, w, 0, 0, 0, 0, NOMOVE);
     }
+    [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+    [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+    [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+    [DllImport("gdi32.dll")] static extern int SetStretchBltMode(IntPtr dc, int m);
+    [DllImport("gdi32.dll")] static extern bool StretchBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int sx, int sy, int sw, int sh, uint op);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern int GetPrivateProfileString(string sec, string key, string def, StringBuilder s, int n, string file);
+    public static string Res = "";      // the skin's @Resources folder
+    public static long SnapMs;          // how long the last snapshot took
+    const int GW = 760, GH = 720;       // GlassW and GlassH in the skin
+    static string Setting(string key) {
+        var sb = new StringBuilder(64); GetPrivateProfileString("Variables", key, "", sb, 64, Res + "\\Variables.inc");
+        string v = sb.ToString(); GetPrivateProfileString("Variables", key, v, sb, 64, Res + "\\Local.inc"); return sb.ToString().Trim();
+    }
+    static System.Drawing.Bitmap Grow(System.Drawing.Bitmap src, int w, int h) {
+        var b = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        using (var g = System.Drawing.Graphics.FromImage(b)) using (var ia = new System.Drawing.Imaging.ImageAttributes()) {
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+            ia.SetWrapMode(System.Drawing.Drawing2D.WrapMode.TileFlipXY);
+            g.DrawImage(src, new System.Drawing.Rectangle(0, 0, w, h), 0, 0, src.Width, src.Height, System.Drawing.GraphicsUnit.Pixel, ia);
+        }
+        return b;
+    }
+    // Average each pixel with its neighbours, across and then down; three rounds look like a proper soft blur.
+    static void Soften(System.Drawing.Bitmap b, int rad, int rounds) {
+        int w = b.Width, h = b.Height;
+        var d = b.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadWrite, System.Drawing.Imaging.PixelFormat.Format24bppRgb);
+        var p = new byte[d.Stride * h]; var q = new byte[p.Length]; Marshal.Copy(d.Scan0, p, 0, p.Length);
+        for (int i = 0; i < rounds * 2; i++) {
+            bool across = i % 2 == 0;
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) for (int c = 0; c < 3; c++) {
+                int sum = 0;
+                for (int k = -rad; k <= rad; k++) {
+                    int xx = across ? Math.Min(w - 1, Math.Max(0, x + k)) : x, yy = across ? y : Math.Min(h - 1, Math.Max(0, y + k));
+                    sum += p[yy * d.Stride + xx * 3 + c];
+                }
+                q[y * d.Stride + x * 3 + c] = (byte)(sum / (2 * rad + 1));
+            }
+            var t = p; p = q; q = t;
+        }
+        Marshal.Copy(p, 0, d.Scan0, p.Length); b.UnlockBits(d);
+    }
+    // Glass theme: a blurred picture of the app where the widget is about to appear, so the glass shows the app and not the
+    // wallpaper. Kept in the temp folder (the skin's own may sync to a cloud) and deleted once the widget is back.
+    // Returns null in the other themes, or when it doesn't work: the glass then shows the wallpaper as before.
+    static string Snap(IntPtr s) {
+        if (Setting("ThemeCode") != "3" || Setting("GlassBlur") != "2") return null;
+        var sw = System.Diagnostics.Stopwatch.StartNew(); IntPtr old = IntPtr.Zero;
+        try {
+            RECT v, r, l; if (!GetWindowRect(s, out v)) return null;
+            old = SetThreadDpiAwarenessContext((IntPtr)(-4));       // real pixels, also on a scaled screen
+            if (!GetWindowRect(s, out r)) return null;
+            double k = (double)(r.R - r.L) / Math.Max(1, v.R - v.L);
+            int w = (int)Math.Round(GW * k), h = (int)Math.Round(GH * k), x = (r.L + r.R) / 2 - w / 2, y = r.T, sm = GW / 12, sh = GH / 12;
+            using (var small = new System.Drawing.Bitmap(sm, sh, System.Drawing.Imaging.PixelFormat.Format24bppRgb)) {
+                using (var g = System.Drawing.Graphics.FromImage(small)) {
+                    IntPtr scr = GetDC(IntPtr.Zero), dc = g.GetHdc();
+                    SetStretchBltMode(dc, 4);                       // average the pixels while shrinking
+                    StretchBlt(dc, 0, 0, sm, sh, scr, x, y, w, h, 0x00CC0020);
+                    // The line itself is in the picture: cover it with what is right below it.
+                    IntPtr m = Find(markEnd);
+                    if (m != IntPtr.Zero && GetWindowRect(m, out l)) {
+                        int a = Math.Max(0, (l.L - x) * sm / w - 1), b = Math.Min(sm, (l.R - x) * sm / w + 2), rows = Math.Max(1, (int)Math.Ceiling((double)(l.B - y) * sh / h));
+                        int cell = h / sh;
+                        for (int i = 0; i < rows; i++) StretchBlt(dc, a, i, b - a, 1, scr, x + a * w / sm, y + rows * cell + 1, (b - a) * w / sm, cell, 0x00CC0020);
+                    }
+                    g.ReleaseHdc(dc); ReleaseDC(IntPtr.Zero, scr);
+                }
+                Soften(small, 1, 3);
+                using (var mid = Grow(small, GW / 3, GH / 3)) using (var big = Grow(mid, GW, GH)) {
+                    string f = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "gl1tchdash_peek_" + DateTime.Now.Ticks + ".png");
+                    big.Save(f, System.Drawing.Imaging.ImageFormat.Png); return f;
+                }
+            }
+        } catch { return null; }
+        finally { if (old != IntPtr.Zero) SetThreadDpiAwarenessContext(old); SnapMs = sw.ElapsedMilliseconds; }
+    }
+    static void Glass(string file) {
+        string c = "\" \"" + cfg + "\"]";
+        Send((file == null ? "" : "[!SetVariable GlassPic1 \"" + file + c) + "[!SetVariable GlassUp \"" + (file == null ? "0" : "1") + c + "[!UpdateMeterGroup \"Glass" + c + "[!Redraw \"" + cfg + "\"]");
+    }
+    static void Clean() {
+        foreach (string f in System.IO.Directory.GetFiles(System.IO.Path.GetTempPath(), "gl1tchdash_peek_*.png")) try { System.IO.File.Delete(f); } catch { }
+    }
     static void Peek() {
         IntPtr s = Find(skinEnd); if (s == IntPtr.Zero) return;
         RECT r; POINT p; if (!GetWindowRect(s, out r)) return;
         int mx = (r.L + r.R) / 2, my = r.T + 26;
         IntPtr cover = TopAt(mx, my), above = GetWindow(s, 3);       // the app, and the window right above ours
-        Up = true;
+        Up = true; string pic = null;
         try {
+            pic = Snap(s); if (pic != null) Glass(pic);
             // Left open when the app came over it: comes back as it is. Closed: grows out of the line.
             bool open = r.B - r.T > 100;
             Run(open ? 5 : 1); Thread.Sleep(30);
@@ -237,8 +323,9 @@ public static class GwPeek {
             if (!Under(s, above) && !Under(s, cover)) SetWindowPos(s, (IntPtr)(-2), 0, 0, 0, 0, NOMOVE);
             if (open) { Send("[!CommandMeasure MeasureTimer \"Execute 2\" \"" + cfg + "\"]"); Thread.Sleep(1300); }   // close it, so the next look shows the pill
             else if (covered) { Run(4); Thread.Sleep(120); }
+            if (pic != null) Glass(null);      // the wallpaper again
             if (covered) Line(true);
-        } finally { Up = false; }
+        } finally { if (pic != null) Clean(); Up = false; }
     }
 }
 '@
@@ -515,6 +602,7 @@ function Invoke-Media([string]$Cmd, [int]$Times = 1) {
 if (-not (Test-Path $mediaIni)) { [IO.File]::WriteAllText($mediaIni, "[Media]`r`nCmd=`r`n", (New-Object Text.UnicodeEncoding $false, $true)) }
 [WebTabs]::Start(8974)
 [GwPeek]::TopAt = [Delegate]::CreateDelegate([Func[int, int, IntPtr]], [GwWin].GetMethod('TopAt'))
+[GwPeek]::Res = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 [GwPeek]::Start($Config, [uint32]$rmProc.Id)
 # A game in a window has a title bar like any app, so it's told by the folder it's installed in.
 $gameDirs = '\\steamapps\\common\\|\\Epic Games\\(?!Launcher)|\\Riot Games\\(?!Riot Client)|\\XboxGames\\|\\EA Games\\|\\GOG Galaxy\\Games\\|\\Rockstar Games\\(?!Launcher)|\\Ubisoft Game Launcher\\games\\'
