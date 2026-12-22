@@ -18,7 +18,9 @@ param(
     [string]$OllamaUrl = 'http://localhost:11434',
     [string]$CalendarUrl = '',
     [string]$AppVersion = '',    # the widget's version (Variables.inc WidgetVersion), for the update check
-    [int]$AdaOn = 1              # 0 when Ada is turned off in Settings > Sections: no Ollama calls
+    [int]$AdaOn = 1,             # 0 when Ada is turned off in Settings > Sections: no Ollama calls
+    [string]$Clock2Lat = '',     # second clock (Settings > Extras): place, blank when there is none
+    [string]$Clock2Lon = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -28,7 +30,7 @@ $Inv = [Globalization.CultureInfo]::InvariantCulture
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
 # Rainmeter's !WriteKeyValue can't create a file, so the files it writes to must exist first.
 # stats.inc is included by Dash.ini; the skin counts music minutes and finished focus sessions in it.
-foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`n"), @('geo.ini', "[Geo]`r`nQ=`r`n"), @('team.ini', "[Team]`r`nQ=`r`n"), @('notes.ini', "[Notes]`r`nT1=`r`nT2=`r`nT3=`r`nT4=`r`nD1=0`r`nD2=0`r`nD3=0`r`nD4=0`r`nE1=0`r`nE2=0`r`nE3=0`r`nE4=0`r`n"))) {
+foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`nFocusDay=0`r`nFocusDayN=0`r`nFocusDayMin=0`r`nWatchSeen=0`r`n"), @('geo.ini', "[Geo]`r`nQ=`r`n"), @('team.ini', "[Team]`r`nQ=`r`n"), @('notes.ini', "[Notes]`r`nT1=`r`nT2=`r`nT3=`r`nT4=`r`nD1=0`r`nD2=0`r`nD3=0`r`nD4=0`r`nE1=0`r`nE2=0`r`nE3=0`r`nE4=0`r`n"))) {
     $iniPath = Join-Path $DataDir $ini[0]
     if (-not (Test-Path $iniPath)) { [IO.File]::WriteAllText($iniPath, $ini[1], (New-Object Text.UnicodeEncoding $false, $true)) }
 }
@@ -92,6 +94,7 @@ $state = [ordered]@{
     gh_file = ''; gh_streak = '0'; gh_today = '0'
     wx_line = ''; cal_line = ''; cal_title = ''; cal_kick = '0'; gh_stat = ''; gh_ci = 'none'; n1_aff = ''; n2_aff = ''; m_table = ''
     net_at = '0'; net_time = ''; wx_at = '0'; wx_time = ''; m_link = ''; cal_link = ''; m_won = ''; gh_anniv = '0'; n1_plain = ''
+    watch = ''; watch_id = '0'
 }
 $statePath = Join-Path $DataDir 'state.txt'
 # Leftovers from interrupted writes (*.tmp) older than an hour.
@@ -140,7 +143,7 @@ try {
     }
     # When rain should start in the next 3 hours (15-minute forecast), for the pill's "Rain in N min".
     # 0 when it's already raining or nothing is expected. Seconds since 1601, like a Rainmeter Time measure.
-    $rainAt = '0'
+    $rainAt = '0'; $rainLen = 0
     try {
         $mt = @($w.minutely_15.time); $mp = @($w.minutely_15.precipitation)
         $nowL = Get-Date; $cur = -1
@@ -149,12 +152,18 @@ try {
         if (-not $wet) {
             for ($k = $cur + 1; $k -lt $mt.Count; $k++) {
                 if ($null -ne $mp[$k] -and [double]$mp[$k] -ge 0.2) {
-                    $rainAt = [string][int64]([datetime]::Parse($mt[$k], $Inv) - (New-Object DateTime 1601, 1, 1)).TotalSeconds; break
+                    $rainAt = [string][int64]([datetime]::Parse($mt[$k], $Inv) - (New-Object DateTime 1601, 1, 1)).TotalSeconds
+                    # How long it lasts, as far as the 3-hour forecast shows (one dry quarter doesn't end it)
+                    for ($e = $k; $e -lt $mt.Count; $e++) {
+                        if ($null -ne $mp[$e] -and [double]$mp[$e] -ge 0.1) { $rainLen = ($e - $k + 1) * 15 }
+                        elseif ($e + 1 -ge $mt.Count -or $null -eq $mp[$e + 1] -or [double]$mp[$e + 1] -lt 0.1) { break }
+                    }
+                    break
                 }
             }
         }
     } catch { }
-    Write-Utf8 (Join-Path $DataDir 'rainat.txt') "at=$rainAt`r`n"
+    Write-Utf8 (Join-Path $DataDir 'rainat.txt') "at=$rainAt`r`nlen=$rainLen`r`n"
     $sr = [datetime]::Parse($w.daily.sunrise[0], $Inv); $ss = [datetime]::Parse($w.daily.sunset[0], $Inv)
     $hm = $(if ($Clock24 -eq 1) { 'H:mm' } else { 'h:mm' })
     $wx += '↑ ' + $sr.ToString($hm, $Inv) + ' ↓ ' + $ss.ToString($hm, $Inv)
@@ -169,12 +178,53 @@ try {
     Set-Health 'wx' 'ok' "Open-Meteo · $City" $true
 } catch { Set-Health 'wx' 'bad' "Couldn't reach Open-Meteo" $false }
 
+# ---------------------------------------------------------------- second clock (Settings > Extras)
+# data\clock2.txt: diff = seconds that place is ahead of this PC. Asked on every run, so daylight saving
+# changes on either side are picked up. geo.ps1 writes the same file when a city is chosen.
+$clk2Path = Join-Path $DataDir 'clock2.txt'
+if (-not (Test-Path $clk2Path)) { Write-Utf8 $clk2Path "ok=1`r`ncity=`r`nlat=`r`nlon=`r`ndiff=0`r`nlabel=`r`n" }   # the skin reads it either way
+if ($Clock2Lat -and $Clock2Lon) {
+    try {
+        $z = Get-Json "https://api.open-meteo.com/v1/forecast?latitude=$Clock2Lat&longitude=$Clock2Lon&current=is_day&timezone=auto"
+        $diff = [int]$z.utc_offset_seconds - [int][TimeZoneInfo]::Local.GetUtcOffset((Get-Date)).TotalSeconds
+        Write-Utf8 (Join-Path $DataDir 'clock2.txt') "ok=1`r`ncity=`r`nlat=$Clock2Lat`r`nlon=$Clock2Lon`r`ndiff=$diff`r`nlabel=`r`n"
+    } catch { }
+}
+
 # ---------------------------------------------------------------- security news
+# Watchlist (Settings > Extras), up to 8 names. Read from the file, so a quote in it can't break the command line.
+$watch = @()
+try {
+    foreach ($l in [IO.File]::ReadAllLines($localInc)) {
+        if ($l -match '^\s*Watch=(.*)$') { $watch = @($Matches[1].Trim().Trim('"').Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -ge 2 } | Select-Object -First 8) }
+    }
+} catch { }
+$top3 = @()
 try {
     $resp = Invoke-WebRequest -Uri 'https://feeds.feedburner.com/TheHackersNews' -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 20
     [xml]$rss = $resp.Content
     $items = @($rss.rss.channel.item)
     $critRx = '(?i)critical|zero-day|0-day|actively exploited|\bRCE\b|remote code execution|wormable'
+    # The newest story from the last 3 days that names something on the watchlist goes first.
+    $state.watch = ''; $state.watch_id = '0'
+    if ($watch.Count -gt 0) {
+        for ($i = 0; $i -lt $items.Count -and -not $state.watch; $i++) {
+            try { if (((Get-Date) - [datetime]::Parse([string]$items[$i].pubDate, $Inv)).TotalDays -gt 3) { continue } } catch { }
+            $txt = (Clean ([string]$items[$i].title)) + ' ' + (Clean ([string]$items[$i].description))
+            foreach ($t in $watch) {
+                if ($txt -match ('(?i)(?<!\w)' + [regex]::Escape($t) + '(?!\w)')) {
+                    $state.watch = $t
+                    # A number that stays the same for the same story: the pill announces each story once.
+                    $h = [long]7; foreach ($ch in (Clean ([string]$items[$i].link)).ToCharArray()) { $h = ($h * 31 + [int]$ch) % 1000000007 }
+                    $state.watch_id = [string]$h
+                    $pin = $items[$i]; $k0 = $i
+                    $items = @($pin) + @(for ($j = 0; $j -lt $items.Count; $j++) { if ($j -ne $k0) { $items[$j] } })
+                    break
+                }
+            }
+        }
+    }
+    $top3 = @($items | Select-Object -First 3 | ForEach-Object { @{ t = (Clean ([string]$_.title)); l = (Clean ([string]$_.link)) } })
     for ($n = 0; $n -lt 2 -and $n -lt $items.Count; $n++) {
         $it = $items[$n]
         $title = Clean ([string]$it.title)
@@ -188,6 +238,7 @@ try {
             if ($title -match '(?i)actively exploited|zero-day|0-day') { $state.n1_tag = 'Exploited' }
             elseif ($title -match $critRx) { $state.n1_tag = 'Critical' }
             else { $state.n1_tag = '' }
+            if ($state.watch) { $state.n1_tag = 'Watching: ' + $state.watch }
         }
     }
     Set-Health 'news' 'ok' ('The Hacker News · {0} stories' -f $items.Count) $true
@@ -627,6 +678,26 @@ try {
 } catch { }
 
 # ---------------------------------------------------------------- Ada's line (once per part of the day)
+# One security headline in one plain sentence ('' when Ollama doesn't answer or the answer is unusable).
+function Plain-News([string]$Headline) {
+    $system = 'Rewrite a security news headline as one short sentence in plain English for a developer: what is happening, in under 16 words. ' +
+              'Keep a product or malware name only if it helps. Use only what the headline says. Present tense, no preamble, no quotes, no markdown, no advice. ' +
+              'Terms: ClickFix = fake error or CAPTCHA pages that trick people into pasting a command; RCE = attackers can run code remotely; ' +
+              'zero-day = exploited before a fix exists; worming = spreads to other machines on its own; backdoor or RAT = gives attackers remote control; ' +
+              'infostealer = steals saved passwords and cookies; supply-chain = malicious code in a trusted package or update. ' +
+              'Example: "Chrome Zero-Day CVE-2026-1234 Actively Exploited in the Wild" -> A Chrome flaw is being exploited before most people have patched it.'
+    try {
+        $body = @{ model = $Model; system = $system; prompt = "Headline: $Headline"; stream = $false; options = @{ num_predict = 60; temperature = 0.3 } }
+        if ($Model -match '(?i)qwen3|deepseek-r1|gpt-oss|magistral') { $body.think = $false }   # thinking models: answer directly
+        $body = $body | ConvertTo-Json -Depth 4
+        $res = Invoke-RestMethod -Method Post -Uri "$OllamaUrl/api/generate" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 150
+        $news = (Clean (([string]$res.response) -replace '(?s)<think>.*?</think>', '' -replace '\*+', '')).Trim('"', ' ')
+        $news = ($news -replace '^(?i)(Sure[,!.]?|Here.*?:)\s*', '' -replace '^.*?->\s*', '').Trim()
+        if ($news -and $news -notmatch '[.!?]$') { $news += '.' }
+        if ($news.Length -gt 130) { $news = '' }
+    } catch { $news = '' }
+    return $news
+}
 $now = Get-Date
 $part = if ($now.Hour -ge 5 -and $now.Hour -lt 12) { 'morning' } elseif ($now.Hour -ge 12 -and $now.Hour -lt 17) { 'afternoon' } elseif ($now.Hour -ge 17 -and $now.Hour -lt 22) { 'evening' } else { 'night' }
 $today = $now.ToString('yyyy-MM-dd', $Inv)
@@ -639,6 +710,11 @@ if ($cached.StartsWith($cacheKey)) {
     $c = $cached.Substring($cacheKey.Length).Split("`t")
     $state.morning = $c[0]
     if ($c.Count -gt 1) { $state.n1_plain = $c[1] }
+    # The top headline changed since: say the new one plainly too.
+    if ($AdaOn -and $state.n1_title -and ($c.Count -lt 3 -or $c[2] -ne $state.n1_title)) {
+        $state.n1_plain = Plain-News $state.n1_title
+        if ($state.n1_plain) { Write-Utf8 $cachePath "$cacheKey$($c[0])`t$($state.n1_plain)`t$($state.n1_title)" }
+    }
 } else {
     # Say when the match is in words, so the model doesn't have to work out "tomorrow" itself.
     $matchWhen = ''
@@ -669,31 +745,36 @@ if ($cached.StartsWith($cacheKey)) {
         $parts += "$teams $matchWhen."
     }
     $news = ''
-    if ($state.n1_title -and $AdaOn) {
-        $system = 'Rewrite a security news headline as one short sentence in plain English for a developer: what is happening, in under 16 words. ' +
-                  'Keep a product or malware name only if it helps. Use only what the headline says. Present tense, no preamble, no quotes, no markdown, no advice. ' +
-                  'Terms: ClickFix = fake error or CAPTCHA pages that trick people into pasting a command; RCE = attackers can run code remotely; ' +
-                  'zero-day = exploited before a fix exists; worming = spreads to other machines on its own; backdoor or RAT = gives attackers remote control; ' +
-                  'infostealer = steals saved passwords and cookies; supply-chain = malicious code in a trusted package or update. ' +
-                  'Example: "Chrome Zero-Day CVE-2026-1234 Actively Exploited in the Wild" -> A Chrome flaw is being exploited before most people have patched it.'
-        try {
-            $body = @{ model = $Model; system = $system; prompt = "Headline: $($state.n1_title)"; stream = $false; options = @{ num_predict = 60; temperature = 0.3 } }
-            if ($Model -match '(?i)qwen3|deepseek-r1|gpt-oss|magistral') { $body.think = $false }   # thinking models: answer directly
-            $body = $body | ConvertTo-Json -Depth 4
-            $res = Invoke-RestMethod -Method Post -Uri "$OllamaUrl/api/generate" -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json; charset=utf-8' -TimeoutSec 150
-            $news = (Clean (([string]$res.response) -replace '(?s)<think>.*?</think>', '' -replace '\*+', '')).Trim('"', ' ')
-            $news = ($news -replace '^(?i)(Sure[,!.]?|Here.*?:)\s*', '' -replace '^.*?->\s*', '').Trim()
-            if ($news -and $news -notmatch '[.!?]$') { $news += '.' }
-            if ($news.Length -gt 130) { $news = '' }
-        } catch { $news = '' }
-    }
+    if ($state.n1_title -and $AdaOn) { $news = Plain-News $state.n1_title }
     # The plain news sentence goes with the headline in the news card (n1_plain), not in this line
     $line = ($parts -join ' ').Trim()
     $state.morning = $line
     $state.n1_plain = $news
     # Cache only when the model answered, so a cold Ollama is retried at the next refresh.
-    if ($news) { Write-Utf8 $cachePath "$cacheKey$line`t$news" }
+    if ($news) { Write-Utf8 $cachePath "$cacheKey$line`t$news`t$($state.n1_title)" }
 }
+# ---------------------------------------------------------------- daily digest: the top 3 stories, one plain line each
+# data\digest.txt, written once a day (from 5 AM, when Ada and the news both answer). ok=0 hides the link in the skin.
+$digPath = Join-Path $DataDir 'digest.txt'
+$dig = @{}
+if (Test-Path $digPath) { foreach ($l in [IO.File]::ReadAllLines($digPath)) { $i = $l.IndexOf('='); if ($i -gt 0) { $dig[$l.Substring(0, $i)] = $l.Substring($i + 1) } } }
+$digDay = $now.AddHours(-5).ToString('yyyy-MM-dd', $Inv)
+if ($AdaOn -and $dig['day'] -ne $digDay -and $top3.Count -eq 3 -and $state.n1_plain) {
+    $lines = @()
+    foreach ($st in $top3) {
+        $x = $(if ($st.t -eq $state.n1_title -and $state.n1_plain) { $state.n1_plain } else { Plain-News $st.t })
+        if (-not $x) { break }
+        $lines += $x
+    }
+    if ($lines.Count -eq 3) {
+        $dig = @{ day = $digDay }
+        for ($i = 1; $i -le 3; $i++) { $dig["t$i"] = $lines[$i - 1]; $dig["l$i"] = $top3[$i - 1].l; $dig["h$i"] = $top3[$i - 1].t }
+    }
+}
+$digOk = $(if ($AdaOn -and $dig['day'] -eq $digDay) { 1 } else { 0 })
+$dt = "ok=$digOk`r`nday=$($dig['day'])`r`n"
+for ($i = 1; $i -le 3; $i++) { $dt += "t$i=$($dig["t$i"])`r`nl$i=$($dig["l$i"])`r`nh$i=$($dig["h$i"])`r`n" }
+Write-Utf8 $digPath $dt
 # ---------------------------------------------------------------- Sunday recap
 # The skin keeps running totals in stats.inc; week.txt holds the totals at the start of the week.
 try {

@@ -4,6 +4,34 @@
 
 param([string]$DataDir = (Join-Path $PSScriptRoot '..\data'))
 
+# Network details for the Network row's tooltip -> data\net.txt (name = Wi-Fi name and signal, or "Ethernet"; vpn).
+try {
+    $name = ''; $vpn = ''
+    foreach ($n in [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces()) {
+        if ($n.OperationalStatus -ne 'Up') { continue }
+        $all = "$($n.Description) $($n.Name)"
+        if (-not $vpn -and $all -match '(?i)tailscale|wireguard|openvpn|nordlynx|nordvpn|proton|mullvad|zerotier|surfshark|expressvpn|windscribe|anyconnect|fortinet|globalprotect|pangp|cloudflare') {
+            $vpn = (Get-Culture).TextInfo.ToTitleCase($Matches[0].ToLower())
+            $vpn = $(switch ($vpn) { 'Wireguard' { 'WireGuard' } 'Openvpn' { 'OpenVPN' } 'Nordlynx' { 'NordVPN' } 'Nordvpn' { 'NordVPN' } 'Proton' { 'Proton VPN' } 'Zerotier' { 'ZeroTier' } 'Expressvpn' { 'ExpressVPN' } 'Anyconnect' { 'AnyConnect' } 'Globalprotect' { 'GlobalProtect' } 'Pangp' { 'GlobalProtect' } 'Cloudflare' { 'Cloudflare WARP' } default { $vpn } })
+            continue
+        }
+        if (-not $vpn -and $n.NetworkInterfaceType -eq 'Ppp') { $vpn = $n.Name; continue }
+        $gw = @($n.GetIPProperties().GatewayAddresses | Where-Object { [string]$_.Address -notin '0.0.0.0', '::' })
+        if ($name -or $gw.Count -eq 0) { continue }
+        if ([string]$n.NetworkInterfaceType -eq 'Wireless80211') {
+            $name = 'Wi-Fi'
+            [Console]::OutputEncoding = [Text.Encoding]::UTF8
+            $w = @(& netsh.exe wlan show interfaces 2>$null)   # labels are translated, "SSID" and the % aren't
+            foreach ($l in $w) { if ($l -match '^\s*SSID\s*:\s*(.+?)\s*$') { $name = $Matches[1] } }
+            foreach ($l in $w) { if ($l -match ':\s*(\d+)\s*%') { $name += " · $($Matches[1])%"; break } }
+        } elseif ($n.NetworkInterfaceType -ne 'Loopback') { $name = 'Ethernet' }
+    }
+    $nt = "name=$(($name -replace '[\r\n"]', ''))`r`nvpn=$(($vpn -replace '[\r\n"]', ''))`r`n"
+    $nf = Join-Path $DataDir 'net.txt'
+    [IO.File]::WriteAllText("$nf.tmp", $nt, (New-Object Text.UTF8Encoding $false))
+    Move-Item "$nf.tmp" $nf -Force
+} catch { }
+
 $cores = [Environment]::ProcessorCount
 $a = @{}
 foreach ($p in Get-Process) { try { $a[$p.Id] = $p.TotalProcessorTime.TotalSeconds } catch { } }

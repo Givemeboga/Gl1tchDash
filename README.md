@@ -12,16 +12,20 @@ It sits at the top of your screen as a tiny pill showing the time and weather. C
 ## What's inside
 
 - 🕒 Clock, weather and a rain forecast that warns you before it starts
-- 💻 CPU, memory, disk, battery and network (hover to see what's hogging it)
-- 🎵 What's playing, with play/pause/skip (click the progress bar to jump)
+- 💻 CPU, memory, disk, battery and network (hover to see what's hogging it, your ping and your VPN)
+- 🎵 What's playing, with play/pause/skip (click the progress bar to jump). Scroll over the pill to change the volume
 - ⚽ Your football team's next match and league table, with live score, cards, VAR and a match timeline on match day (Barça by default, but any club works)
 - 🟩 Your GitHub contribution graph and streak
-- 🔐 Security news, plus **Ada**, a local AI that explains stories and answers quick questions. She knows what's on your widget, and you can paste a CVE, an error code or a link for her to explain
+- 🔐 Security news, plus **Ada**, a local AI that explains stories and answers quick questions. She knows what's on your widget, and you can paste a CVE, an error code or a link for her to explain. Click **Today in 3 lines** for her short version of the day's top stories
 - 📝 Quick notes: type `note: buy milk` in the Ask box, `notes` to see them
-- 📅 Your next calendar events
-- 🍅 A focus timer: click the clock to start one, then watch the beads fade minute by minute
+- 📅 Your next calendar events, and a second clock for another city
+- 🍅 A focus timer: click the clock to start one, then watch the beads fade minute by minute. After the break, one click starts the next one
 - 🧩 Don't care about football or GitHub? Turn any section off in **Settings > Sections** and the panel shrinks to fit
+- 👀 A software watchlist: name the things you use, and a security story about one of them goes to the top
+- 🔔 Windows notifications for goals, rain and events, only while another window covers the pill
 - 🎮 Game mode: it goes quiet while a game or full-screen video runs, then tells you what you missed
+
+The second clock, watchlist and notifications are in **Settings > Extras**.
 
 On battery the animations slow down to save power. On Sunday evening Ada sums up your week; click her line to see it day by day.
 

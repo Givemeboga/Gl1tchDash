@@ -63,6 +63,14 @@ ShowFoot=1
 ShowGh=1
 ShowNews=1
 ShowAda=1
+; Second clock under the date (Settings > Extras): city and its position, empty = none
+Clock2City=
+Clock2Lat=
+Clock2Lon=
+; Software watchlist: up to 8 names separated by commas; a security story that names one goes to the top
+Watch=
+; Windows notifications (goals, rain, events) while another window covers the widget: 1 on, 0 off
+Notify=1
 ; First run: 0 opens the settings with a welcome line the first time the panel opens; Done sets it to 1 in Local.inc
 SetupDone=0
 ; The widget's version, for the update check (the installer build stamps the release's version here)
