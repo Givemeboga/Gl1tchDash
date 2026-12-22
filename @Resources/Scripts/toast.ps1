@@ -1,5 +1,5 @@
 ﻿# Gl1tchDash: one Windows notification, sent while another window covers the widget (Settings > Extras).
-# -Kind goal | theirgoal | rain | cal. The text comes from the files in data\, never from the command line,
+# -Kind goal | theirgoal | rain | cal | note | build. The text comes from the files in data\, never from the command line,
 # so an event title with quotes in it can't change the command.
 
 param([string]$DataDir = (Join-Path $PSScriptRoot '..\data'), [string]$Kind = 'rain', [int]$Clock24 = 0, [switch]$Show)
@@ -34,6 +34,14 @@ if ($Kind -eq 'goal' -or $Kind -eq 'theirgoal') {
     if (-not $st['cal_title'] -or $st['cal_kick'] -eq '0') { exit }
     $title = "$($st['cal_title']) in $(Min-Text (Mins $st['cal_kick']))"
     $body = (New-Object DateTime 1601, 1, 1).AddSeconds([double]$st['cal_kick']).ToString($(if ($Clock24 -eq 1) { 'H:mm' } else { 'h:mm tt' }), $Inv); $link = $st['cal_link']
+}
+if ($Kind -eq 'note') {
+    # the reminder that came due last and hasn't been seen
+    $n = Read-File 'notes.ini'; $now = ((Get-Date) - (New-Object DateTime 1601, 1, 1)).TotalSeconds; $best = 0
+    foreach ($i in 1..6) { $r = [double]('0' + $n["R$i"]); if ($n["E$i"] -eq '1' -and $n["D$i"] -ne '1' -and $n["F$i"] -ne '1' -and $r -gt $best -and $r -le $now + 5) { $best = $r; $title = $n["T$i"]; $body = 'Reminder · ' + $n["W$i"] } }
+} elseif ($Kind -eq 'build') {
+    $g = Read-File 'ghlist.txt'
+    if ($g['fail'] -ne '0' -and $g['fail_repo']) { $title = "Build failed: $($g['fail_repo'])"; $body = $g['fail_name']; $link = $g['fail_link'] }
 }
 if (-not $title) { exit }
 

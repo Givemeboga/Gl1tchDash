@@ -30,9 +30,18 @@ $Inv = [Globalization.CultureInfo]::InvariantCulture
 if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | Out-Null }
 # Rainmeter's !WriteKeyValue can't create a file, so the files it writes to must exist first.
 # stats.inc is included by Dash.ini; the skin counts music minutes and finished focus sessions in it.
-foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`nFocusDay=0`r`nFocusDayN=0`r`nFocusDayMin=0`r`nWatchSeen=0`r`n"), @('geo.ini', "[Geo]`r`nQ=`r`n"), @('team.ini', "[Team]`r`nQ=`r`n"), @('notes.ini', "[Notes]`r`nT1=`r`nT2=`r`nT3=`r`nT4=`r`nD1=0`r`nD2=0`r`nD3=0`r`nD4=0`r`nE1=0`r`nE2=0`r`nE3=0`r`nE4=0`r`n"))) {
+$emptyNotes = "[Notes]`r`n" + ((@('T', 'D', 'E', 'W', 'O', 'R', 'F') | ForEach-Object { $k = $_; 1..6 | ForEach-Object { "$k$_=" + $(if ('DERF'.Contains($k)) { '0' }) + "`r`n" } }) -join '')
+foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('media.ini', "[Media]`r`nCmd=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`nFocusDay=0`r`nFocusDayN=0`r`nFocusDayMin=0`r`nWatchSeen=0`r`nGhFailSeen=0`r`nReadIds=|`r`n"), @('geo.ini', "[Geo]`r`nQ=`r`n"), @('team.ini', "[Team]`r`nQ=`r`n"), @('notes.ini', $emptyNotes))) {
     $iniPath = Join-Path $DataDir $ini[0]
     if (-not (Test-Path $iniPath)) { [IO.File]::WriteAllText($iniPath, $ini[1], (New-Object Text.UnicodeEncoding $false, $true)) }
+}
+# notes.ini from a version with 4 notes and no reminders: same notes, new layout.
+$notesFile = Join-Path $DataDir 'notes.ini'
+$nl = [IO.File]::ReadAllLines($notesFile)
+if (-not ($nl -match '^T6=')) {
+    $old = @{}; foreach ($l in $nl) { $i = $l.IndexOf('='); if ($i -gt 0) { $old[$l.Substring(0, $i)] = $l.Substring($i + 1) } }
+    $txt = ($emptyNotes -split "`r`n" | Where-Object { $_ } | ForEach-Object { if ($_ -match '^([TDE][1-4])=' -and $old.ContainsKey($Matches[1])) { "$($Matches[1])=$($old[$Matches[1]])" } elseif ($_ -match '^O([1-4])=') { "O$($Matches[1])=$($old["T$($Matches[1])"])" } else { $_ } }) -join "`r`n"
+    [IO.File]::WriteAllText($notesFile, "$txt`r`n", (New-Object Text.UnicodeEncoding $false, $true))
 }
 $histFile = Join-Path $DataDir 'history.txt'
 if (-not (Test-Path $histFile)) { [IO.File]::WriteAllText($histFile, "n=0`r`n" + ((1..5 | ForEach-Object { "q$_=`r`na$_=`r`nf$_=`r`n" }) -join ''), (New-Object Text.UTF8Encoding $false)) }
@@ -199,50 +208,61 @@ try {
         if ($l -match '^\s*Watch=(.*)$') { $watch = @($Matches[1].Trim().Trim('"').Split(',') | ForEach-Object { $_.Trim() } | Where-Object { $_.Length -ge 2 } | Select-Object -First 8) }
     }
 } catch { }
-$top3 = @()
-try {
-    $resp = Invoke-WebRequest -Uri 'https://feeds.feedburner.com/TheHackersNews' -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 20
-    [xml]$rss = $resp.Content
-    $items = @($rss.rss.channel.item)
-    $critRx = '(?i)critical|zero-day|0-day|actively exploited|\bRCE\b|remote code execution|wormable'
-    # The newest story from the last 3 days that names something on the watchlist goes first.
-    $state.watch = ''; $state.watch_id = '0'
-    if ($watch.Count -gt 0) {
-        for ($i = 0; $i -lt $items.Count -and -not $state.watch; $i++) {
-            try { if (((Get-Date) - [datetime]::Parse([string]$items[$i].pubDate, $Inv)).TotalDays -gt 3) { continue } } catch { }
-            $txt = (Clean ([string]$items[$i].title)) + ' ' + (Clean ([string]$items[$i].description))
-            foreach ($t in $watch) {
-                if ($txt -match ('(?i)(?<!\w)' + [regex]::Escape($t) + '(?!\w)')) {
-                    $state.watch = $t
-                    # A number that stays the same for the same story: the pill announces each story once.
-                    $h = [long]7; foreach ($ch in (Clean ([string]$items[$i].link)).ToCharArray()) { $h = ($h * 31 + [int]$ch) % 1000000007 }
-                    $state.watch_id = [string]$h
-                    $pin = $items[$i]; $k0 = $i
-                    $items = @($pin) + @(for ($j = 0; $j -lt $items.Count; $j++) { if ($j -ne $k0) { $items[$j] } })
-                    break
-                }
-            }
+# Four sources, newest first. The same story from two of them becomes one entry ("Hacker News + Krebs").
+# data\news.txt (written at the end) holds the 8 stories the news card pages through.
+$top3 = @(); $stories = @()
+$feeds = @(
+    @('Hacker News', 'https://feeds.feedburner.com/TheHackersNews'), @('Krebs', 'https://krebsonsecurity.com/feed/'),
+    @('Dark Reading', 'https://www.darkreading.com/rss.xml'), @('SANS', 'https://isc.sans.edu/rssfeed.xml'))
+function X-Text($n) { if ($n -is [Xml.XmlElement]) { return Clean $n.InnerText }; if ($n -is [array]) { return X-Text $n[0] }; return Clean ([string]$n) }
+function Plain-Html([string]$h) { return Clean ([Net.WebUtility]::HtmlDecode(($h -replace '<[^>]+>', ' '))) }
+# The words that say what a headline is about, to spot the same story in two sources.
+function Key-Words([string]$t) {
+    $stop = 'after', 'with', 'from', 'that', 'this', 'into', 'over', 'their', 'have', 'been', 'uses', 'using', 'used', 'more', 'than', 'about', 'what', 'when', 'your', 'could', 'attack', 'attacks', 'attackers', 'hackers', 'hacker', 'security', 'cyber', 'flaw', 'flaws', 'vulnerability', 'vulnerabilities', 'malware', 'data', 'exploit', 'exploited', 'critical'
+    return @([regex]::Matches($t.ToLowerInvariant(), '[a-z0-9][a-z0-9\-]{3,}') | ForEach-Object { $_.Value } | Where-Object { $stop -notcontains $_ } | Select-Object -Unique)
+}
+$feedsOk = 0; $feedCount = 0
+foreach ($f in $feeds) {
+    try {
+        $resp = Invoke-WebRequest -Uri $f[1] -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 12
+        $rss = New-Object Xml.XmlDocument; $rss.XmlResolver = $null
+        $ms = New-Object IO.MemoryStream (, $resp.RawContentStream.ToArray()); $rss.Load($ms)
+        $feedsOk++
+        foreach ($it in @($rss.rss.channel.item)) {
+            $title = Plain-Html (X-Text $it.title); $link = X-Text $it.link
+            if (-not $title -or $link -notmatch '^https?://' -or $title -match '(?i)^ISC Stormcast|\bwebinar\b') { continue }
+            try { $when = [datetime]::Parse((X-Text $it.pubDate), $Inv) } catch { continue }
+            if (((Get-Date) - $when).TotalDays -gt 7) { continue }
+            $feedCount++
+            if ($f[0] -eq 'SANS') { $title = $title -replace ',\s*\(\w{3}, \w{3} \d+\w*\)$', '' }
+            $desc = Plain-Html (X-Text $it.description)
+            $stories += @{ t = $title; l = $link; w = $when; src = @($f[0]); d = $desc; k = (Key-Words $title); tag = ''; aff = ''; id = '0' }
         }
-    }
-    $top3 = @($items | Select-Object -First 3 | ForEach-Object { @{ t = (Clean ([string]$_.title)); l = (Clean ([string]$_.link)) } })
-    for ($n = 0; $n -lt 2 -and $n -lt $items.Count; $n++) {
-        $it = $items[$n]
-        $title = Clean ([string]$it.title)
-        $age = ''
-        try { $age = ' · ' + (Age ([datetime]::Parse([string]$it.pubDate, $Inv))) } catch {}
-        $p = "n$($n + 1)_"
-        $state[$p + 'title'] = $title
-        $state[$p + 'link'] = Clean ([string]$it.link)
-        $state[$p + 'meta'] = 'The Hacker News' + $age
-        if ($n -eq 0) {
-            if ($title -match '(?i)actively exploited|zero-day|0-day') { $state.n1_tag = 'Exploited' }
-            elseif ($title -match $critRx) { $state.n1_tag = 'Critical' }
-            else { $state.n1_tag = '' }
-            if ($state.watch) { $state.n1_tag = 'Watching: ' + $state.watch }
+    } catch { }
+}
+$state.watch = ''; $state.watch_id = '0'
+if ($feedsOk -gt 0 -and $stories.Count -gt 0) {
+    $merged = @()
+    foreach ($st in ($stories | Sort-Object { $_.w } -Descending | Select-Object -First 40)) {
+        $same = $null
+        foreach ($m in $merged) {
+            if ($m.src -contains $st.src[0]) { continue }
+            $common = @($st.k | Where-Object { $m.k -contains $_ }).Count; $least = [math]::Min($st.k.Count, $m.k.Count)
+            if ($common -ge 3 -and $common / $least -ge 0.5) { $same = $m; break }
+            if ($common -ge 1 -and $st.t -match 'CVE-\d{4}-\d{4,}' -and $m.t -match $Matches[0]) { $same = $m; break }
         }
+        if ($same) { $same.src += $st.src[0] } else { $merged += $st }
     }
-    Set-Health 'news' 'ok' ('The Hacker News · {0} stories' -f $items.Count) $true
-} catch { Set-Health 'news' 'bad' "Couldn't reach The Hacker News" $false }
+    foreach ($st in $merged) {
+        # A number that stays the same for the same story: for the watchlist message and for "already read".
+        $h = [long]7; foreach ($ch in $st.l.ToCharArray()) { $h = ($h * 31 + [int]$ch) % 1000000007 }
+        $st.id = [string]$h
+        if ($st.t -match '(?i)actively exploited|exploited in|under attack|in the wild|zero-day|0-day') { $st.tag = 'Exploited' }
+        elseif ($st.t -match '(?i)critical|\bRCE\b|remote code execution|wormable') { $st.tag = 'Critical' }
+    }
+    $stories = $merged
+    Set-Health 'news' $(if ($feedsOk -ge 3) { 'ok' } else { 'warn' }) ('{0} of {1} sources · {2} stories' -f $feedsOk, $feeds.Count, $feedCount) $true
+} else { $stories = @(); Set-Health 'news' 'bad' "Couldn't reach the news sources" $false }
 
 # ---------------------------------------------------------------- your team: next match + form
 function Get-Side($ev) {
@@ -452,8 +472,10 @@ try {
     $gh = @{ 'User-Agent' = $UA; 'Accept' = 'application/vnd.github+json' }
     $repos = @((Invoke-RestMethod -Uri "https://api.github.com/users/$GitHubUser/repos?per_page=100&sort=pushed" -Headers $gh -TimeoutSec 20) | ForEach-Object { $_ })   # 5.1 returns a JSON array as one object
     $stars = 0; foreach ($r in $repos) { $stars += [int]$r.stargazers_count }
-    $prs = [int](Invoke-RestMethod -Uri "https://api.github.com/search/issues?q=author:$GitHubUser+type:pr+state:open&per_page=1" -Headers $gh -TimeoutSec 20).total_count
-    $iss = [int](Invoke-RestMethod -Uri "https://api.github.com/search/issues?q=user:$GitHubUser+type:issue+state:open&per_page=1" -Headers $gh -TimeoutSec 20).total_count
+    $prFound = Invoke-RestMethod -Uri "https://api.github.com/search/issues?q=author:$GitHubUser+type:pr+state:open&sort=updated&per_page=3" -Headers $gh -TimeoutSec 20
+    $isFound = Invoke-RestMethod -Uri "https://api.github.com/search/issues?q=user:$GitHubUser+type:issue+state:open&sort=updated&per_page=3" -Headers $gh -TimeoutSec 20
+    $prs = [int]$prFound.total_count; $iss = [int]$isFound.total_count
+    $fail = @{ id = '0'; repo = ''; name = ''; link = '' }
     $bits = @(); $ci = 'none'
     $lastRepo = $repos | Where-Object { -not $_.fork } | Select-Object -First 1
     if ($lastRepo) {
@@ -462,7 +484,7 @@ try {
             if ($run) {
                 if ($run.status -ne 'completed') { $ci = 'run'; $bits += 'CI …' }
                 elseif ($run.conclusion -eq 'success') { $ci = 'ok'; $bits += 'CI ✓' }
-                elseif ($run.conclusion -in 'failure', 'timed_out', 'startup_failure') { $ci = 'fail'; $bits += 'CI ✗' }
+                elseif ($run.conclusion -in 'failure', 'timed_out', 'startup_failure') { $ci = 'fail'; $bits += 'CI ✗'; $fail = @{ id = [string]$run.id; repo = [string]$lastRepo.name; name = ("$($run.name) · $($run.display_title)" -replace '\s+', ' '); link = [string]$run.html_url } }
             }
         } catch { }
     }
@@ -471,6 +493,31 @@ try {
     $bits += "★ $stars"
     $state.gh_stat = $bits -join ' · '
     $state.gh_ci = $ci
+
+    # The three to show when you click that line: your pull requests first, then issues on your repositories (newest activity first).
+    $rows = @(@($prFound.items | Where-Object { $_ } | ForEach-Object { @{ k = 'PR'; i = $_ } }) + @($isFound.items | Where-Object { $_ } | ForEach-Object { @{ k = '●'; i = $_ } })) | Select-Object -First 3
+    $rows = @($rows); $gl = @()
+    for ($n = 1; $n -le 3; $n++) {
+        if ($n -gt $rows.Count) { $gl += "k$n=", "t$n=", "s$n=", "l$n=https://github.com/$GitHubUser"; continue }
+        $it = $rows[$n - 1].i
+        $repo = ([string]$it.repository_url -split '/repos/')[-1]; $short = $repo -replace ('(?i)^' + [regex]::Escape($GitHubUser) + '/'), ''
+        $days = [int][math]::Floor(((Get-Date).ToUniversalTime() - ([DateTimeOffset]::Parse([string]$it.created_at, [Globalization.CultureInfo]::InvariantCulture)).UtcDateTime).TotalDays)
+        $extra = $(if ($days -lt 1) { 'today' } elseif ($days -eq 1) { '1 day' } elseif ($days -lt 60) { "$days days" } else { "$([int][math]::Floor($days / 30)) months" })
+        if ($rows[$n - 1].k -eq 'PR') {
+            try {
+                $checks = @((Invoke-RestMethod -Uri "https://api.github.com/repos/$repo/commits/refs/pull/$($it.number)/head/check-runs?per_page=50" -Headers $gh -TimeoutSec 15).check_runs | Where-Object { $_ })
+                if ($checks | Where-Object { $_.conclusion -in 'failure', 'timed_out', 'cancelled', 'action_required' }) { $extra = "checks fail · $extra" }
+                elseif ($checks | Where-Object { $_.status -ne 'completed' }) { $extra = "checks running · $extra" }
+                elseif ($checks.Count) { $extra = "checks pass · $extra" }
+            } catch { }
+        }
+        $gl += "k$n=$($rows[$n - 1].k)", ("t$n=" + (([string]$it.title -replace '\s+', ' ') -replace '"', '”')), "s$n=$short #$($it.number) · $extra", "l$n=$($it.html_url)"
+    }
+    $left = $prs + $iss - $rows.Count
+    $gl += $(if ($left -gt 0) { "more=$left more on github.com ↗" } elseif ($rows.Count) { 'more=Open github.com ↗' } else { 'more=Nothing open right now' })
+    $gl += $(if ($iss -gt 3 -or $prs -eq 0) { "more_link=https://github.com/issues?q=is%3Aopen+user%3A$GitHubUser" } else { "more_link=https://github.com/pulls" })
+    $gl += "fail=$($fail.id)", "fail_repo=$($fail.repo)", ('fail_name=' + ($fail.name -replace '"', '”')), "fail_link=$($fail.link)"
+    [IO.File]::WriteAllText((Join-Path $DataDir 'ghlist.txt'), (($gl -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding $false))
     $netOk = $true
     $ghApiOk = $true
 } catch { }
@@ -501,7 +548,6 @@ try {
             if ($sbK.Length -gt 1000) { Write-Utf8 $kevPath $sbK.ToString() }
         } catch { }
     }
-    $state.n1_aff = ''; $state.n2_aff = ''
     if (Test-Path $kevPath) {
         $kev = @{}; $products = @{}
         foreach ($line in [IO.File]::ReadAllLines($kevPath)) {
@@ -510,22 +556,26 @@ try {
             if ($p[2].Length -ge 4 -and $p[2] -notmatch '(?i)^(multiple|unknown)') { $products[$p[2]] = $p[1] }
         }
         $installed = $null
-        foreach ($nk in 'n1', 'n2') {
-            $title = [string]$state["$($nk)_title"]
-            if (-not $title) { continue }
+        foreach ($st in @($stories | Select-Object -First 25)) {
+            $title = $st.t
             $prod = ''
             $cve = [regex]::Match($title, 'CVE-\d{4}-\d{4,}')
             if ($cve.Success -and $kev.ContainsKey($cve.Value)) { $prod = $kev[$cve.Value][2] }
             elseif ($title -match '(?i)exploit|zero-day|0-day|in the wild|under attack') {
                 foreach ($pn in ($products.Keys | Sort-Object Length -Descending)) {
-                    if ($title -match ('(?i)\b' + [regex]::Escape($pn) + '\b')) { $prod = $pn; break }
+                    if ($title -match ('(?i)\b' + [regex]::Escape($pn) + '\b')) {
+                        # A one-word name can be an everyday word ("Edge devices"): then the maker must be named too.
+                        if ($pn -notmatch '\s' -and $pn -notmatch '^(Chrome|Chromium|Windows|WinRAR|Firefox|7-Zip|Acrobat|Excel|Outlook)$' -and
+                            $title -notmatch ('(?i)\b' + [regex]::Escape($products[$pn]) + '\b')) { continue }
+                        $prod = $pn; break
+                    }
                 }
                 if (-not $prod -and $title -match '(?i)\bChrome\b') { $prod = 'Chrome' }
             }
             if (-not $prod) { continue }
             if ($prod -match '(?i)^Windows') {
                 $os = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction SilentlyContinue)
-                $state["$($nk)_aff"] = $(if ([int]$os.CurrentBuildNumber -ge 22000) { 'Windows 11' } else { 'Windows 10' }); continue
+                $st.aff = $(if ([int]$os.CurrentBuildNumber -ge 22000) { 'Windows 11' } else { 'Windows 10' }); continue
             }
             if ($null -eq $installed) {
                 $installed = @(Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*', 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*' -ErrorAction SilentlyContinue |
@@ -543,11 +593,35 @@ try {
                 $ver = ([string]$hit.DisplayVersion -split '\.')[0]
                 $txt = $(if ($ver -and $name -notmatch [regex]::Escape($ver)) { "$name $ver" } else { $name })
                 if ($txt.Length -gt 30) { $txt = $txt.Substring(0, 30).Trim() }
-                $state["$($nk)_aff"] = $txt
+                $st.aff = $txt
             }
         }
     }
 } catch { }
+
+# The order of the card: a story on the watchlist (newest, up to 3 days old), then known-exploited flaws in
+# something installed here, then the newest.
+if ($stories.Count -gt 0) {
+    if ($watch.Count -gt 0) {
+        foreach ($st in $stories) {
+            if (((Get-Date) - $st.w).TotalDays -gt 3) { continue }
+            foreach ($t in $watch) { if (($st.t + ' ' + $st.d) -match ('(?i)(?<!\w)' + [regex]::Escape($t) + '(?!\w)')) { $state.watch = $t; $state.watch_id = $st.id; $st.tag = "Watching: $t"; break } }
+            if ($state.watch) { break }
+        }
+    }
+    $pin = @($stories | Where-Object { $_.id -eq $state.watch_id })
+    $hot = @($stories | Where-Object { $_.aff -and ((Get-Date) - $_.w).TotalDays -le 3 -and $_.id -ne $state.watch_id })
+    $first = @(@($pin) + @($hot) | ForEach-Object { $_.id })
+    $stories = @($pin) + @($hot) + @($stories | Where-Object { $first -notcontains $_.id })
+    $stories = @($stories | Select-Object -First 8)
+    $top3 = @($stories | Select-Object -First 3)
+    for ($n = 1; $n -le 2; $n++) {
+        $st = $(if ($stories.Count -ge $n) { $stories[$n - 1] } else { @{ t = ''; l = ''; src = @(); aff = ''; tag = '' } })
+        $state["n$($n)_title"] = $st.t; $state["n$($n)_link"] = $st.l; $state["n$($n)_aff"] = $st.aff
+        $state["n$($n)_meta"] = $st.src -join ' + '
+    }
+    $state.n1_tag = $stories[0].tag
+}
 
 # ---------------------------------------------------------------- calendar (private iCal link in Local.inc)
 function Read-IcsTime([string]$prop, [string]$val) {
@@ -768,13 +842,31 @@ if ($AdaOn -and $dig['day'] -ne $digDay -and $top3.Count -eq 3 -and $state.n1_pl
     }
     if ($lines.Count -eq 3) {
         $dig = @{ day = $digDay }
-        for ($i = 1; $i -le 3; $i++) { $dig["t$i"] = $lines[$i - 1]; $dig["l$i"] = $top3[$i - 1].l; $dig["h$i"] = $top3[$i - 1].t }
+        for ($i = 1; $i -le 3; $i++) { $dig["t$i"] = $lines[$i - 1]; $dig["l$i"] = $top3[$i - 1].l; $dig["h$i"] = $top3[$i - 1].t; $dig["i$i"] = $top3[$i - 1].id }
     }
 }
 $digOk = $(if ($AdaOn -and $dig['day'] -eq $digDay) { 1 } else { 0 })
 $dt = "ok=$digOk`r`nday=$($dig['day'])`r`n"
 for ($i = 1; $i -le 3; $i++) { $dt += "t$i=$($dig["t$i"])`r`nl$i=$($dig["l$i"])`r`nh$i=$($dig["h$i"])`r`n" }
+for ($i = 1; $i -le 3; $i++) { $dt += "i$i=$(if ($dig["i$i"]) { $dig["i$i"] } else { 0 })`r`n" }
 Write-Utf8 $digPath $dt
+# The news card: 8 stories (title, link, source and age, tag, affects-you, id, a short text for the tooltip), then the
+# longer texts Ada explains from. Kept as it was when no source answered.
+$newsPath = Join-Path $DataDir 'news.txt'
+if ($stories.Count -gt 0 -or -not (Test-Path $newsPath)) {
+    $nt = "n=$($stories.Count)`r`n"; $long = ''
+    for ($i = 1; $i -le 8; $i++) {
+        $st = $(if ($i -le $stories.Count) { $stories[$i - 1] } else { $null })
+        if ($null -eq $st) { $nt += "t$i=$(if ($i -eq 1) { 'Security news unavailable' })`r`nl$i=`r`nm$i=`r`ng$i=`r`na$i=`r`ni$i=0`r`nd$i=`r`n"; continue }
+        $short = $st.d; if ($short.Length -gt 180) { $short = $short.Substring(0, 180); $short = $short.Substring(0, [math]::Max(100, $short.LastIndexOf(' '))).TrimEnd(',', ';', '.') + '…' }
+        if ($i -eq 1 -and $state.n1_plain) { $short = $state.n1_plain }
+        $body = $st.d; if ($body.Length -gt 600) { $body = $body.Substring(0, 600) }
+        # Text in a bang must not hold a straight quote (it would end the argument)
+        $nt += "t$i=$($st.t -replace '"', "'")`r`nl$i=$($st.l -replace '"', '%22')`r`nm$i=$($st.src -join ' + ') · $(Age $st.w)`r`ng$i=$($st.tag)`r`na$i=$($st.aff)`r`ni$i=$($st.id)`r`nd$i=$($short -replace '"', "'")`r`n"
+        $long += "s$i=$(Clean $body)`r`n"
+    }
+    Write-Utf8 $newsPath ($nt + $long)
+}
 # ---------------------------------------------------------------- Sunday recap
 # The skin keeps running totals in stats.inc; week.txt holds the totals at the start of the week.
 try {

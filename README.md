@@ -13,13 +13,13 @@ It sits at the top of your screen as a tiny pill showing the time and weather. C
 
 - 🕒 Clock, weather and a rain forecast that warns you before it starts
 - 💻 CPU, memory, disk, battery and network (hover to see what's hogging it, your ping and your VPN)
-- 🎵 What's playing, with play/pause/skip (click the progress bar to jump). Scroll over the pill to change the volume
+- 🎵 What's playing in Spotify, your browser or any other app, with play/pause/skip (click the progress bar to jump). Scroll over the pill for the PC's volume, or over the music card for that app's own volume
 - ⚽ Your football team's next match and league table, with live score, cards, VAR and a match timeline on match day (Barça by default, but any club works)
-- 🟩 Your GitHub contribution graph and streak
-- 🔐 Security news, plus **Ada**, a local AI that explains stories and answers quick questions. She knows what's on your widget, and you can paste a CVE, an error code or a link for her to explain. Click **Today in 3 lines** for her short version of the day's top stories
-- 📝 Quick notes: type `note: buy milk` in the Ask box, `notes` to see them
+- 🟩 Your GitHub contribution graph and streak. Click “1 PR · 9 issues” to see what's open. If a build fails, the pill tells you
+- 🔐 Security news from four sources (page through them with ‹ ›), plus **Ada**, a local AI that explains stories and answers quick questions. She knows what's on your widget, and you can paste a CVE, an error code or a link for her to explain. Click **Today in 3 lines** for her short version of the day's top stories
+- 📝 Quick notes: type `note: buy milk` in the Ask box, `notes` to see them. End one with a time (`note: call mum at 18:00`) and the pill reminds you
 - 📅 Your next calendar events, and a second clock for another city
-- 🍅 A focus timer: click the clock to start one, then watch the beads fade minute by minute. After the break, one click starts the next one
+- 🍅 A focus timer: click the clock to start one, click again to pause, and watch the beads fade minute by minute. You choose how long the breaks are, and every 4th one is longer
 - 🧩 Don't care about football or GitHub? Turn any section off in **Settings > Sections** and the panel shrinks to fit
 - 👀 A software watchlist: name the things you use, and a security story about one of them goes to the top
 - 🔔 Windows notifications for goals, rain and events, only while another window covers the pill
@@ -41,7 +41,7 @@ There are also a few small surprises: the pill dozes off when you're away, snow 
 
 <p align="center"><img src="docs/ada.png" alt="Ada explaining a CVE, tagged exploited and installed" width="683"></p>
 
-**Quick notes.** Type `note: water the plants` in the Ask box. Type `notes` to see them and tick them off.
+**Quick notes.** Type `note: water the plants` in the Ask box. Type `notes` to see them, tick them off, or click one to edit it. For a reminder, end the note with a time: `at 18:00`, `on friday at 9:00` or `in 20 minutes`.
 
 <p align="center"><img src="docs/notes.png" alt="Quick notes under the Ask box" width="683"></p>
 
@@ -74,9 +74,8 @@ Then in Rainmeter click **Refresh all** and load **Gl1tchDash > Dash > Dash.ini*
 ## Optional extras
 
 - **Ada:** install [Ollama](https://ollama.com) and run `ollama pull qwen3:8b`. Ada runs on your PC; she only goes online to read a link or CVE you paste.
-- **Now playing:** install the [WebNowPlaying plugin](https://github.com/keifufu/WebNowPlaying-Rainmeter/releases) **3.0.0-alpha.4**. Copy the x64 DLL to `%APPDATA%\Rainmeter\Plugins\WebNowPlaying.dll`. For browser music, also add its browser extension.
 
-Without them, the widget works fine and those parts just stay quiet.
+Without it, the widget works fine and Ada just stays quiet. What's playing needs no plugin: it comes from Windows itself. When an app doesn't offer next and previous (YouTube in Chrome, for example), those buttons skip 10 seconds instead. For real next and previous there, add the [WebNowPlaying browser extension](https://github.com/keifufu/WebNowPlaying); no Rainmeter plugin is needed.
 
 ## Good to know
 
@@ -87,4 +86,4 @@ Without them, the widget works fine and those parts just stay quiet.
 
 [MIT](LICENSE): do whatever you like with it.
 
-The fonts are [Geist](https://vercel.com/font) by Vercel, under the SIL Open Font License (`@Resources\Fonts\OFL-LICENSE.txt`). Data comes from Open-Meteo, The Hacker News, ESPN and GitHub.
+The fonts are [Geist](https://vercel.com/font) by Vercel, under the SIL Open Font License (`@Resources\Fonts\OFL-LICENSE.txt`). Data comes from Open-Meteo, The Hacker News, Krebs on Security, Dark Reading, SANS, ESPN and GitHub.

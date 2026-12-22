@@ -1,6 +1,5 @@
 ﻿# Gl1tchDash: restart Rainmeter (right-click > Restart widget).
-# A safe stand-in for "Refresh skin": with the WebNowPlaying plugin, a refresh can crash
-# Rainmeter while a browser has media open, but quitting and starting again does not.
+# Quits and starts again, which also reloads plugins and included files.
 $exe = (Get-Process Rainmeter -ErrorAction SilentlyContinue | Select-Object -First 1).Path
 if (-not $exe) { $exe = Join-Path $env:ProgramFiles 'Rainmeter\Rainmeter.exe' }
 Start-Process $exe -ArgumentList '!Quit'

@@ -53,6 +53,9 @@ CalendarUrl=
 
 ; ---- Focus timer length in minutes (click the clock in the open panel to start or stop) ----
 FocusMinutes=25
+; Break after a focus session, and the longer one after every 4th session of the day (minutes)
+BreakMinutes=5
+LongBreak=15
 ; Game mode: 1 = go quiet while a full-screen app (game, video) is in front, 0 = off
 GameSet=1
 ; Hover details: 1 = show extra info when you point at parts of the widget, 0 = off
@@ -71,6 +74,14 @@ Clock2Lon=
 Watch=
 ; Windows notifications (goals, rain, events) while another window covers the widget: 1 on, 0 off
 Notify=1
+; Messages the closed pill may show: 1 on, 0 off (MsgBat: battery and memory)
+MsgRain=1
+MsgMatch=1
+MsgCal=1
+MsgBat=1
+MsgGreet=1
+MsgNews=1
+MsgGh=1
 ; First run: 0 opens the settings with a welcome line the first time the panel opens; Done sets it to 1 in Local.inc
 SetupDone=0
 ; The widget's version, for the update check (the installer build stamps the release's version here)

@@ -1,7 +1,5 @@
-﻿# Gl1tchDash: finds the picture for the now-playing art and picks an accent colour from it.
-# Reads Path (local cover from the plugin) and Src (its web address) from data\cover.ini.
-# When the plugin has no local file (e.g. YouTube .webp thumbnails via the browser extension),
-# downloads Src to data\art_*.  Writes data\accent.txt as:
+﻿# Gl1tchDash: picks an accent colour from the now-playing picture.
+# Reads Path (the picture gamewatch.ps1 saved) from data\cover.ini.  Writes data\accent.txt as:
 #   dark=r,g,b    (for the dark and glass themes)
 #   light=r,g,b   (for the light theme)
 #   art=<file>    (picture to show, empty when nothing is playing)
@@ -32,36 +30,14 @@ function Hsl-To-Rgb([double]$h, [double]$s, [double]$l) {
     return '{0},{1},{2}' -f [int](255 * ($r + $m)), [int](255 * ($g + $m)), [int](255 * ($b + $m))
 }
 
-# Cover and Src are written one after the other; give the second one time to land.
-Start-Sleep -Milliseconds 1500
 $ini = Join-Path $DataDir 'cover.ini'
 $out = Join-Path $DataDir 'accent.txt'
 $dark = Read-Key $out 'dark'; if (-not $dark) { $dark = '200,200,210' }
 $light = Read-Key $out 'light'; if (-not $light) { $light = '60,60,70' }
 $art = ''
 
-try {
-    $path = Read-Key $ini 'Path'
-    $web = Read-Key $ini 'Src'
-    if ($path -and (Test-Path -LiteralPath $path)) {
-        $art = $path
-    } elseif ($web -match '^https?://') {
-        $name = ($web -replace '^https?://', '') -replace '[^A-Za-z0-9]', '_'
-        if ($name.Length -gt 80) { $name = $name.Substring($name.Length - 80) }
-        $ext = [IO.Path]::GetExtension(($web -split '\?')[0]).ToLower()
-        if ($ext -notin '.jpg', '.jpeg', '.png', '.gif', '.bmp', '.webp') { $ext = '.jpg' }
-        $file = Join-Path $DataDir ("art_" + $name + $ext)
-        if (-not (Test-Path -LiteralPath $file)) {
-            [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-            Invoke-WebRequest -Uri $web -OutFile "$file.tmp" -UseBasicParsing -TimeoutSec 15
-            Move-Item -Path "$file.tmp" -Destination $file -Force
-        }
-        $art = $file
-        # keep the three newest downloads (the meter may still show the previous one)
-        Get-ChildItem -Path $DataDir -Filter 'art_*' | Sort-Object LastWriteTime -Descending |
-            Select-Object -Skip 3 | Remove-Item -Force -ErrorAction SilentlyContinue
-    }
-} catch { $art = '' }
+$path = Read-Key $ini 'Path'
+if ($path -and (Test-Path -LiteralPath $path)) { $art = $path }
 
 if ($Enabled -ne 0 -and $art) {
     try {
