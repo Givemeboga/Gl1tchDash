@@ -74,6 +74,8 @@ Clock2Lon=
 Watch=
 ; Windows notifications (goals, rain, events) while another window covers the widget: 1 on, 0 off
 Notify=1
+; A thin line at the widget's place while an app covers it; the pill comes up while the mouse is on it: 1 on, 0 off
+Marker=1
 ; Messages the closed pill may show: 1 on, 0 off (MsgBat: battery and memory)
 MsgRain=1
 MsgMatch=1

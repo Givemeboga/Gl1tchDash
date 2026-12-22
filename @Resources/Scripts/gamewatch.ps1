@@ -2,6 +2,8 @@
 # and when another window covers the widget (the skin then pauses the pill's animations, which nobody can see).
 # Started once by the skin. Checks every second (full screen every 3 s, two equal readings so alt-tab doesn't
 # flicker it; covered after 3 readings, uncovered at once) and only talks to Rainmeter when an answer changes.
+# While the widget is covered it shows a thin line in its place (the Marker skin), and brings the pill up while the
+# mouse is on that line. Not over games or anything full screen.
 # It also follows what's playing (Windows' own media session: the one behind the volume pop-up), so the skin needs no
 # music plugin: it writes data\media.txt (title, artist, app, state, times, volume, picture) and carries out the
 # commands the skin puts in data\media.ini ("toggle 5 40" = command, running number, volume).
@@ -43,18 +45,53 @@ public static class GwWin {
         }
         return IntPtr.Zero;
     }
+    [DllImport("user32.dll")] static extern IntPtr GetAncestor(IntPtr h, uint f);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
+    [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int n);
+    // The window seen at a point. Always-on-top overlays (recorders, screen sharing, the GPU maker's) lie over the whole
+    // screen without hiding anything, so it looks past those. The skin itself counts as seen.
+    static bool Overlay(IntPtr h) {
+        int ex = GetWindowLong(h, -20); var c = new StringBuilder(64); GetClassName(h, c, 64);
+        return (ex & 8) != 0 && (ex & (0x80000 | 0x8000000 | 0x80)) != 0 && c.ToString() != "RainmeterMeterWindow" && !c.ToString().StartsWith("Shell_");
+    }
+    public static IntPtr TopAt(int x, int y) {
+        var p = new POINT(); p.X = x; p.Y = y;
+        IntPtr h = GetAncestor(WindowFromPoint(p), 2);
+        if (h == IntPtr.Zero || !Overlay(h)) return h;
+        while ((h = GetWindow(h, 2)) != IntPtr.Zero) {
+            RECT r; int cloak;
+            if (!IsWindowVisible(h) || !GetWindowRect(h, out r) || x < r.L || x >= r.R || y < r.T || y >= r.B) continue;
+            if ((GetWindowLong(h, -20) & 0x20) != 0 || Overlay(h)) continue;                       // clicks go through it
+            if (DwmGetWindowAttribute(h, 14, out cloak, 4) == 0 && cloak != 0) continue;           // on another desktop, or suspended
+            return h;
+        }
+        return IntPtr.Zero;
+    }
     // Covered: none of three points across the middle of the widget shows a Rainmeter window.
     public static bool Covered(IntPtr skin, uint rmPid) {
         if (skin == IntPtr.Zero || !IsWindowVisible(skin)) return false;
         RECT r; if (!GetWindowRect(skin, out r)) return false;
         int y = r.T + Math.Min(26, (r.B - r.T) / 2);
         foreach (double f in new double[] { 0.25, 0.5, 0.75 }) {
-            var p = new POINT(); p.X = r.L + (int)((r.R - r.L) * f); p.Y = y;
-            IntPtr w = WindowFromPoint(p); if (w == IntPtr.Zero) return false;
+            IntPtr w = TopAt(r.L + (int)((r.R - r.L) * f), y); if (w == IntPtr.Zero) return false;
             uint pid; GetWindowThreadProcessId(w, out pid);
             if (pid == rmPid) return false;
         }
         return true;
+    }
+    [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint a, bool i, uint pid);
+    [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr h, uint f, StringBuilder s, ref int n);
+    // The app window in front of the middle of the widget.
+    public static IntPtr Cover(IntPtr skin) {
+        RECT r; if (!GetWindowRect(skin, out r)) return IntPtr.Zero;
+        return TopAt((r.L + r.R) / 2, r.T + Math.Min(26, (r.B - r.T) / 2));
+    }
+    public static string PathOf(IntPtr h) {
+        uint pid; GetWindowThreadProcessId(h, out pid);
+        IntPtr o = OpenProcess(0x1000, false, pid); if (o == IntPtr.Zero) return "";
+        var sb = new StringBuilder(1024); int n = 1024; bool ok = QueryFullProcessImageName(o, 0, sb, ref n); CloseHandle(o);
+        return ok ? sb.ToString() : "";
     }
     public static bool FullScreen() {
         IntPtr h = GetForegroundWindow();
@@ -69,6 +106,138 @@ public static class GwWin {
         var mi = new MONITORINFO(); mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
         if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return false;
         return r.L <= mi.rcMonitor.L && r.T <= mi.rcMonitor.T && r.R >= mi.rcMonitor.R && r.B >= mi.rcMonitor.B;
+    }
+}
+'@
+
+# ---------------------------------------------------------------- the line shown while an app covers the widget
+# Runs on its own thread so the pill comes up at once. It reads the mouse position only while the line shows or the
+# pill is up, and moves the widget's window in front of the app and back behind it. Rainmeter's own settings
+# (position, always on top) are never touched. The animations are MeasureRev's lists in Dash.ini.
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+public static class GwPeek {
+    [StructLayout(LayoutKind.Sequential)] struct RECT { public int L, T, R, B; }
+    [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
+    [StructLayout(LayoutKind.Sequential)] struct COPYDATA { public IntPtr dwData; public int cbData; public IntPtr lpData; }
+    [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int k);
+    [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint c);
+    public static Func<int, int, IntPtr> TopAt;   // GwWin.TopAt
+    [DllImport("user32.dll")] static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int t, uint f);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindow(string c, string t);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageTimeout(IntPtr h, uint m, IntPtr w, ref COPYDATA l, uint f, uint ms, out IntPtr r);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string c, string t);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+
+    [DllImport("user32.dll")] static extern int GetWindowLong(IntPtr h, int i);
+    [DllImport("user32.dll")] static extern int SetWindowLong(IntPtr h, int i, int v);
+
+    public static volatile bool Up;        // the pill is in front of the app
+    public static volatile bool LineOn;    // the line shows
+    static string cfg, mark, skinEnd, markEnd; static uint rm;
+    const uint NOMOVE = 0x0002 | 0x0001 | 0x0010 | 0x0400;   // keep place and size, don't take the focus, don't ask the window (Rainmeter says no)
+
+    static IntPtr Find(string end) {
+        IntPtr h = IntPtr.Zero;
+        while ((h = FindWindowEx(IntPtr.Zero, h, "RainmeterMeterWindow", null)) != IntPtr.Zero) {
+            var sb = new StringBuilder(512); GetWindowText(h, sb, 512);
+            if (sb.ToString().EndsWith(end, StringComparison.OrdinalIgnoreCase)) return h;
+        }
+        return IntPtr.Zero;
+    }
+    // Rainmeter takes bangs through WM_COPYDATA; starting Rainmeter.exe for each one would be too slow here.
+    static void Send(string bangs) {
+        IntPtr w = FindWindow("DummyRainWClass", "Rainmeter control window"); if (w == IntPtr.Zero) return;
+        var d = new COPYDATA(); d.dwData = (IntPtr)1; d.cbData = (bangs.Length + 1) * 2; d.lpData = Marshal.StringToHGlobalUni(bangs);
+        IntPtr r; SendMessageTimeout(w, 0x004A, IntPtr.Zero, ref d, 2, 2000, out r); Marshal.FreeHGlobal(d.lpData);
+    }
+    static void Run(int list) { Send("[!UpdateMeasure MeasureRev \"" + cfg + "\"][!CommandMeasure MeasureRev \"Execute " + list + "\" \"" + cfg + "\"]"); }
+    // Is the line's skin loaded? It isn't when the setting is off.
+    public static bool Loaded() { return Find(markEnd) != IntPtr.Zero; }
+    public static void Line(bool on) {
+        if (on) Run(3); else if (Loaded()) Send("[!Hide \"" + mark + "\"]");
+        LineOn = on;
+    }
+    static bool In(POINT p, RECT r, int mx, int mt, int mb) { return p.X >= r.L - mx && p.X < r.R + mx && p.Y >= r.T - mt && p.Y < r.B + mb; }
+
+    public static void Start(string config, uint pid) {
+        cfg = config; rm = pid; int cut = config.LastIndexOf('\\');
+        mark = config.Substring(0, cut) + "\\Marker"; markEnd = "\\" + mark + "\\Marker.ini";
+        skinEnd = "\\" + config + "\\" + config.Substring(cut + 1) + ".ini";
+        var t = new Thread(Loop); t.IsBackground = true; t.Start();
+    }
+    static void Loop() {
+        int over = 0; IntPtr m = IntPtr.Zero;
+        while (true) {
+            try {
+                if (!LineOn) { over = 0; Thread.Sleep(200); continue; }
+                Thread.Sleep(40);
+                if (!IsWindow(m)) m = Find(markEnd);
+                RECT r; POINT p;
+                if (m == IntPtr.Zero || !IsWindowVisible(m) || !GetWindowRect(m, out r) || !GetCursorPos(out p)) { over = 0; continue; }
+                // Let clicks through (WS_EX_TRANSPARENT). Rainmeter sets it only half a second after the mouse arrives, and removes it again.
+                int ex = GetWindowLong(m, -20); if ((ex & 0x20) == 0) SetWindowLong(m, -20, ex | 0x20);
+                // On the line for a moment, not just passing, and not while dragging something.
+                if (In(p, r, 14, 6, 4) && GetAsyncKeyState(1) >= 0) over += 40; else over = 0;
+                if (over >= 140) { over = 0; Peek(); }
+            } catch { Thread.Sleep(500); }
+        }
+    }
+    // Windows sometimes ignores the first "always on top" for a window that never had it, and says it worked.
+    static void Raise(IntPtr s) {
+        for (int i = 0; i < 4; i++) {
+            SetWindowPos(s, (IntPtr)(-2), 0, 0, 0, 0, NOMOVE); SetWindowPos(s, (IntPtr)(-1), 0, 0, 0, 0, NOMOVE);
+            if ((GetWindowLong(s, -20) & 8) != 0) return;
+            Thread.Sleep(10);
+        }
+    }
+    static bool Under(IntPtr s, IntPtr w) {
+        return w != IntPtr.Zero && IsWindow(w) && (GetWindowLong(w, -20) & 8) == 0 && SetWindowPos(s, w, 0, 0, 0, 0, NOMOVE);
+    }
+    static void Peek() {
+        IntPtr s = Find(skinEnd); if (s == IntPtr.Zero) return;
+        RECT r; POINT p; if (!GetWindowRect(s, out r)) return;
+        int mx = (r.L + r.R) / 2, my = r.T + 26;
+        IntPtr cover = TopAt(mx, my), above = GetWindow(s, 3);       // the app, and the window right above ours
+        Up = true;
+        try {
+            // Left open when the app came over it: comes back as it is. Closed: grows out of the line.
+            bool open = r.B - r.T > 100;
+            Run(open ? 5 : 1); Thread.Sleep(30);
+            Raise(s);
+            Line(false);
+            int away = 0; IntPtr front = GetForegroundWindow();
+            while (IsWindow(s)) {
+                Thread.Sleep(open ? 20 : 50);
+                // A click elsewhere: the button is down, was down since the last look, or another window came to the front.
+                bool click = GetAsyncKeyState(1) != 0; IntPtr f = GetForegroundWindow(); if (f != front) { front = f; click = true; }
+                if (!GetWindowRect(s, out r) || !GetCursorPos(out p)) continue;
+                open = r.B - r.T > 100;
+                bool inside = In(p, r, 8, 6, 8);
+                if (!inside) { uint pid; GetWindowThreadProcessId(WindowFromPoint(p), out pid); inside = pid == rm; }   // its menu
+                if (inside) { away = 0; continue; }
+                if (open) { away = 0; if (click) break; continue; }   // open: until it closes, or a click elsewhere
+                away += 50; if (away >= 900) break;
+            }
+            bool covered = cover != IntPtr.Zero && IsWindow(cover) && IsWindowVisible(cover) && !IsIconic(cover);
+            if (covered && !open) { Run(2); Thread.Sleep(260); }
+            // Back to the same place in the pile: right under the window that was above it, or under the app.
+            if (!Under(s, above) && !Under(s, cover)) SetWindowPos(s, (IntPtr)(-2), 0, 0, 0, 0, NOMOVE);
+            if (open) { Send("[!CommandMeasure MeasureTimer \"Execute 2\" \"" + cfg + "\"]"); Thread.Sleep(1300); }   // close it, so the next look shows the pill
+            else if (covered) { Run(4); Thread.Sleep(120); }
+            if (covered) Line(true);
+        } finally { Up = false; }
     }
 }
 '@
@@ -344,6 +513,10 @@ function Invoke-Media([string]$Cmd, [int]$Times = 1) {
 
 if (-not (Test-Path $mediaIni)) { [IO.File]::WriteAllText($mediaIni, "[Media]`r`nCmd=`r`n", (New-Object Text.UnicodeEncoding $false, $true)) }
 [WebTabs]::Start(8974)
+[GwPeek]::TopAt = [Delegate]::CreateDelegate([Func[int, int, IntPtr]], [GwWin].GetMethod('TopAt'))
+[GwPeek]::Start($Config, [uint32]$rmProc.Id)
+# A game in a window has a title bar like any app, so it's told by the folder it's installed in.
+$gameDirs = '\\steamapps\\common\\|\\Epic Games\\(?!Launcher)|\\Riot Games\\(?!Riot Client)|\\XboxGames\\|\\EA Games\\|\\GOG Galaxy\\Games\\|\\Rockstar Games\\(?!Launcher)|\\Ubisoft Game Launcher\\games\\'
 $fsw = New-Object IO.FileSystemWatcher (Resolve-Path $DataDir).Path, 'media.ini'
 $lastCmd = Read-Command; $loop = [Diagnostics.Stopwatch]::StartNew(); $due = 0; $again = -1
 $media.at = 0; $first = $true
@@ -374,6 +547,8 @@ while ($true) {
             & $rm '!UpdateMeasure' 'MeasureGameApply' $Config
         }
     }
+    # While the pill is up over the app, the line's thread is in charge; the widget still counts as covered.
+    if ([GwPeek]::Up) { $hidCount = 3; $hid = 1; continue }
     $cov = $false
     try {
         if ($skin -eq [IntPtr]::Zero -or $tick % 30 -eq 0) { $skin = [GwWin]::FindSkin($suffix) }   # the window changes after a refresh
@@ -386,5 +561,11 @@ while ($true) {
         & $rm '!SetVariable' 'Hid' "$hid" $Config
         & $rm '!UpdateMeasureGroup' 'PillQ' $Config
     }
+    # The line: only while covered, and not by a game or anything full screen.
+    try {
+        $line = $false
+        if ($hid -eq 1 -and [GwPeek]::Loaded() -and -not [GwWin]::FullScreen()) { $line = [GwWin]::PathOf([GwWin]::Cover($skin)) -notmatch $gameDirs }
+        if ($line -ne [GwPeek]::LineOn -and -not [GwPeek]::Up) { [GwPeek]::Line($line) }
+    } catch { }
 }
 $mutex.ReleaseMutex()

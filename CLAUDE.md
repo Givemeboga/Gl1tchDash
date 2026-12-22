@@ -293,3 +293,15 @@ Left to do / not verified:
 - Calc evaluates both sides of `? :`, so `(X>0) ? a/X : 0` still logs "Division by 0" at load; use `a/Max(1,X)`.
 - Never restore an old copy of Local.inc after a test: the user changes settings by hand.
 - Checked on screen 2026-12-22: pill turns, news pages, notes with edit and a due reminder, music (picture, times, toggle, seek, Chrome's volume), pause/resume, "Done · take 15" on the 4th session, GitHub list, failed-build chip (faked). Closed CPU 3.8%, watcher 1.2% and ~90 MB private. Not seen yet: anything clicked by hand, Spotify, next/previous, a real failed build, a note or build notification sent for real (their text was checked with `-Show`).
+
+## The line while an app covers the widget (2026-12-22, user picked "B Thin line" + "Change colour")
+
+- `Marker/Marker.ini` (ASCII) is a second skin, an 85x5 line; `[MeasureMarkLoad]` loads it (`Marker` in Variables.inc, switch in Settings > Extras) or unloads it. Its `Default*` options make it hidden, always on top and click-through on first load. Each start logs one warning "already active": harmless. Don't unload it from an OnCloseAction (untested while Rainmeter quits).
+- gamewatch.ps1: the main loop shows it (`[GwPeek]::Line`) while `Hid` and not full screen and not a windowed game (`$gameDirs`, by install folder). `GwPeek` runs its own thread: it polls the mouse every 40 ms only while the line shows, and after 140 ms on it raises the widget (`Peek`). 0.9 s after the mouse leaves the pill it goes back; an open panel stays until it closes by itself or a click elsewhere (which also closes it).
+- Raising uses SetWindowPos on Rainmeter's window, not `!ZPos` (that would save the user's setting). Needs SWP_NOSENDCHANGING (Rainmeter vetoes z-order changes) and NOTOPMOST then TOPMOST with a check (Windows can ignore the first TOPMOST and still return true). It goes back under the window that was above it (`GW_HWNDPREV`).
+- Bangs from the thread go through WM_COPYDATA to "DummyRainWClass" (instant; starting Rainmeter.exe is slow). Always `!UpdateMeasure MeasureRev` before `Execute`.
+- `[MeasureRev]` lists: 1 grow, 2 shrink, 3 place + colour + show, 4 back to normal, 5 panel was left open. `Rev=1` while animating (MeasurePillW and MeasurePopGate wait). Place = `CURRENTCONFIGX + BoxW/2`, not the window width (hidden meters make it wider).
+- Rainmeter sets WS_EX_TRANSPARENT on a click-through skin only ~0.5 s after the mouse arrives, so the thread sets it itself every 40 ms.
+- `TopAt` looks past always-on-top overlays (NVIDIA's, screen-control tools), which used to count as covering the widget.
+- Colour: `MeasureMarkM` = waiting messages as bits, `MarkS` = seen (everything while visible), `MarkG` = a goal/alert kept until looked at, `MarkC` = colour code.
+- Checked on screen with Paint: show/hide, grow/shrink, click opens the panel, close by itself, colours (faked), CPU (Rainmeter 3.6%, watcher 0.3%). Not seen yet: a real game, a second monitor.
