@@ -1,7 +1,8 @@
 ﻿# Gl1tchDash: tells the skin when a full-screen app (a game, a full-screen video, a slideshow) is in front,
 # and when another window covers the widget (the skin then pauses the pill's animations, which nobody can see).
-# Started once by the skin. Checks every second (full screen every 3 s, two equal readings so alt-tab doesn't
-# flicker it; covered after 3 readings, uncovered at once) and only talks to Rainmeter when an answer changes.
+# Started once by the skin. Full screen is checked every 3 s (two equal readings, so alt-tab doesn't flicker it).
+# Covered is checked four times a second (three readings in a row, so a window dragged past doesn't count), and twice a
+# second once it is covered; uncovered counts at once. It only talks to Rainmeter when an answer changes.
 # While the widget is covered it shows a thin line in its place (the Marker skin), and brings the pill up while the
 # mouse is on that line. Not over games or anything full screen.
 # It also follows what's playing (Windows' own media session: the one behind the volume pop-up), so the skin needs no
@@ -518,11 +519,11 @@ if (-not (Test-Path $mediaIni)) { [IO.File]::WriteAllText($mediaIni, "[Media]`r`
 # A game in a window has a title bar like any app, so it's told by the folder it's installed in.
 $gameDirs = '\\steamapps\\common\\|\\Epic Games\\(?!Launcher)|\\Riot Games\\(?!Riot Client)|\\XboxGames\\|\\EA Games\\|\\GOG Galaxy\\Games\\|\\Rockstar Games\\(?!Launcher)|\\Ubisoft Game Launcher\\games\\'
 $fsw = New-Object IO.FileSystemWatcher (Resolve-Path $DataDir).Path, 'media.ini'
-$lastCmd = Read-Command; $loop = [Diagnostics.Stopwatch]::StartNew(); $due = 0; $again = -1
+$lastCmd = Read-Command; $loop = [Diagnostics.Stopwatch]::StartNew(); $due = 0; $covDue = 0; $again = -1
 $media.at = 0; $first = $true
 while ($true) {
-    # Wakes up at once when the skin writes a command, otherwise once a second.
-    $wait = [int][math]::Max(1, $due - $loop.ElapsedMilliseconds)
+    # Wakes up at once when the skin writes a command, otherwise for the next check.
+    $wait = [int][math]::Max(1, [math]::Min($due, $covDue) - $loop.ElapsedMilliseconds)
     if ($again -ge 0) { $wait = [int][math]::Max(1, [math]::Min($wait, $again - $loop.ElapsedMilliseconds)) }
     [void]$fsw.WaitForChanged([IO.WatcherChangeTypes]::All, $wait)
     $cmd = Read-Command
@@ -532,6 +533,30 @@ while ($true) {
         if ($a[0] -eq $b[0] -and $a.Count -gt 1 -and $b.Count -gt 1) { $times = [math]::Max(1, [math]::Min(12, [int]$b[1] - [int]$a[1])) }
         $lastCmd = $cmd; Invoke-Media $cmd $times; $again = $loop.ElapsedMilliseconds + 250; continue }
     if ($again -ge 0 -and $loop.ElapsedMilliseconds -ge $again) { $again = -1; try { [void](Update-Media $true) } catch { $mgr = $null }; Publish-Media $true }
+    if ($loop.ElapsedMilliseconds -ge $covDue) {
+        if ([GwPeek]::Up) { $hidCount = 3; $hid = 1 }   # the pill is up over the app: the line's thread is in charge, still covered
+        else {
+            $cov = $false
+            try {
+                if ($skin -eq [IntPtr]::Zero) { $skin = [GwWin]::FindSkin($suffix) }
+                $cov = [GwWin]::Covered($skin, [uint32]$rmProc.Id)
+            } catch { }
+            if ($cov) { $hidCount++ } else { $hidCount = 0 }
+            $want = $(if ($hidCount -ge 3) { 1 } else { 0 })
+            # The line first, it's quick: only while covered, and not by a game or anything full screen.
+            try {
+                $line = $false
+                if ($want -eq 1 -and [GwPeek]::Loaded() -and -not [GwWin]::FullScreen()) { $line = [GwWin]::PathOf([GwWin]::Cover($skin)) -notmatch $gameDirs }
+                if ($line -ne [GwPeek]::LineOn -and -not [GwPeek]::Up) { [GwPeek]::Line($line) }
+            } catch { }
+            if ($want -ne $hid) {
+                $hid = $want
+                & $rm '!SetVariable' 'Hid' "$hid" $Config
+                & $rm '!UpdateMeasureGroup' 'PillQ' $Config
+            }
+        }
+        $covDue = $loop.ElapsedMilliseconds + $(if ($hid -eq 1) { 500 } else { 250 })
+    }
     if ($loop.ElapsedMilliseconds -lt $due) { continue }
     $due = $loop.ElapsedMilliseconds + 1000
     try { $volAt = ($volAt + 1) % 3; [void](Update-Media ($volAt -eq 0)); Publish-Media $first; $first = $false } catch { $mgr = $null }
@@ -547,25 +572,6 @@ while ($true) {
             & $rm '!UpdateMeasure' 'MeasureGameApply' $Config
         }
     }
-    # While the pill is up over the app, the line's thread is in charge; the widget still counts as covered.
-    if ([GwPeek]::Up) { $hidCount = 3; $hid = 1; continue }
-    $cov = $false
-    try {
-        if ($skin -eq [IntPtr]::Zero -or $tick % 30 -eq 0) { $skin = [GwWin]::FindSkin($suffix) }   # the window changes after a refresh
-        $cov = [GwWin]::Covered($skin, [uint32]$rmProc.Id)
-    } catch { }
-    if ($cov) { $hidCount++ } else { $hidCount = 0 }
-    $want = $(if ($hidCount -ge 3) { 1 } else { 0 })
-    if ($want -ne $hid) {
-        $hid = $want
-        & $rm '!SetVariable' 'Hid' "$hid" $Config
-        & $rm '!UpdateMeasureGroup' 'PillQ' $Config
-    }
-    # The line: only while covered, and not by a game or anything full screen.
-    try {
-        $line = $false
-        if ($hid -eq 1 -and [GwPeek]::Loaded() -and -not [GwWin]::FullScreen()) { $line = [GwWin]::PathOf([GwWin]::Cover($skin)) -notmatch $gameDirs }
-        if ($line -ne [GwPeek]::LineOn -and -not [GwPeek]::Up) { [GwPeek]::Line($line) }
-    } catch { }
+    if ($tick % 30 -eq 0) { $skin = [IntPtr]::Zero }   # look the window up again: it changes after a refresh
 }
 $mutex.ReleaseMutex()
