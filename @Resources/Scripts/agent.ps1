@@ -31,7 +31,7 @@ if (-not (Test-Path $DataDir)) { New-Item -ItemType Directory -Path $DataDir | O
 # Rainmeter's !WriteKeyValue can't create a file, so the files it writes to must exist first.
 # stats.inc is included by Dash.ini; the skin counts music minutes and finished focus sessions in it.
 $emptyNotes = "[Notes]`r`n" + ((@('T', 'D', 'E', 'W', 'O', 'R', 'F') | ForEach-Object { $k = $_; 1..6 | ForEach-Object { "$k$_=" + $(if ('DERF'.Contains($k)) { '0' }) + "`r`n" } }) -join '')
-foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('media.ini', "[Media]`r`nCmd=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`nFocusDay=0`r`nFocusDayN=0`r`nFocusDayMin=0`r`nWatchSeen=0`r`nGhFailSeen=0`r`nReadIds=|`r`n"), @('geo.ini', "[Geo]`r`nQ=`r`n"), @('team.ini', "[Team]`r`nQ=`r`n"), @('notes.ini', $emptyNotes))) {
+foreach ($ini in @(@('ask.ini', "[Ask]`r`nQ=`r`n"), @('cover.ini', "[Cover]`r`nPath=`r`n"), @('media.ini', "[Media]`r`nCmd=`r`n"), @('stats.inc', "[Variables]`r`nStatMusic=0`r`nStatFocus=0`r`nFocusDay=0`r`nFocusDayN=0`r`nFocusDayMin=0`r`nWatchSeen=0`r`nGhFailSeen=0`r`nSkySeen=0`r`nReadIds=|`r`n"), @('geo.ini', "[Geo]`r`nQ=`r`n"), @('team.ini', "[Team]`r`nQ=`r`n"), @('notes.ini', $emptyNotes))) {
     $iniPath = Join-Path $DataDir $ini[0]
     if (-not (Test-Path $iniPath)) { [IO.File]::WriteAllText($iniPath, $ini[1], (New-Object Text.UnicodeEncoding $false, $true)) }
 }

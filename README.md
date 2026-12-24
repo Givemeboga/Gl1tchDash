@@ -23,6 +23,7 @@ It sits at the top of your screen as a tiny pill showing the time and weather. C
 - 🧩 Don't care about football or GitHub? Turn any section off in **Settings > Sections** and the panel shrinks to fit
 - 👀 A software watchlist: name the things you use, and a security story about one of them goes to the top
 - 🔔 Windows notifications for goals, rain and events, only while another window covers the pill
+- 🌙 A real sky behind the clock: sunrise and sunset colours, stars at night, the moon in its true phase and the planets where they are now. Click the moon for tonight's planets, times and what's coming (full moons, eclipses, shooting stars). The pill mentions special nights. All worked out on your PC
 - ➖ When an app covers the widget, a thin line marks its place: hover over it and the pill comes up. The line takes a colour when something is waiting. Never over games or full-screen video
 - 🎮 Game mode: it goes quiet while a game or full-screen video runs, then tells you what you missed
 

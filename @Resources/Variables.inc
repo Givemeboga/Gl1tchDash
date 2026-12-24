@@ -76,7 +76,7 @@ Watch=
 Notify=1
 ; A thin line at the widget's place while an app covers it; the pill comes up while the mouse is on it: 1 on, 0 off
 Marker=1
-; Messages the closed pill may show: 1 on, 0 off (MsgBat: battery and memory)
+; Messages the closed pill may show: 1 on, 0 off (MsgBat: battery and memory, MsgSky: full moon, eclipses, close planets)
 MsgRain=1
 MsgMatch=1
 MsgCal=1
@@ -84,6 +84,7 @@ MsgBat=1
 MsgGreet=1
 MsgNews=1
 MsgGh=1
+MsgSky=1
 ; First run: 0 opens the settings with a welcome line the first time the panel opens; Done sets it to 1 in Local.inc
 SetupDone=0
 ; The widget's version, for the update check (the installer build stamps the release's version here)
