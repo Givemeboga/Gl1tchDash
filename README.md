@@ -27,7 +27,7 @@ It sits at the top of your screen as a tiny pill showing the time and weather. C
 - ➖ When an app covers the widget, a thin line marks its place: hover over it and the pill comes up. The line takes a colour when something is waiting. Never over games or full-screen video
 - 🎮 Game mode: it goes quiet while a game or full-screen video runs, then tells you what you missed
 
-The second clock, watchlist, notifications and the line are in **Settings > Extras**.
+The second clock, watchlist, notifications, pill messages and the line are in **Settings > Extras**.
 
 On battery the animations slow down to save power. On Sunday evening Ada sums up your week; click her line to see it day by day.
 
@@ -35,9 +35,13 @@ There are also a few small surprises: the pill dozes off when you're away, snow 
 
 ## A closer look
 
-**The pill talks.** When something's up, a little chip appears next to the time: a win, rain on the way, game mode, or what you missed while playing.
+**The pill talks.** When something's up, a little chip appears next to the time: a win, rain on the way, a full moon, a note's reminder, game mode, or what you missed while playing. When there are several, they take turns. Don't want some of them? Turn them off in **Settings > Extras**.
 
-<p align="center"><img src="docs/alerts.png" alt="Pill alerts: a win, rain in 20 minutes, game mode, missed alerts" width="460"></p>
+<p align="center"><img src="docs/alerts.png" alt="Pill messages: a win, rain in 20 minutes, a supermoon, a note reminder, a failed build, missed alerts" width="490"></p>
+
+**The sky is real.** The colours behind the clock follow the sun, and the moon and planets sit where you'd find them outside. Click the moon to see what's up tonight, when to look and what's coming next.
+
+<p align="center"><img src="docs/sky.png" alt="A starry sky with a supermoon behind the clock, and the Tonight's sky card" width="683"></p>
 
 **Ada knows your widget.** Ask her if it'll rain or when the match is, and she answers from what's on screen. Paste a CVE, an error code or a link and she explains it, and the ‹ › arrows bring back your last answers.
 
@@ -45,7 +49,7 @@ There are also a few small surprises: the pill dozes off when you're away, snow 
 
 **Quick notes.** Type `note: water the plants` in the Ask box. Type `notes` to see them, tick them off, or click one to edit it. For a reminder, end the note with a time: `at 18:00`, `on friday at 9:00` or `in 20 minutes`.
 
-<p align="center"><img src="docs/notes.png" alt="Quick notes under the Ask box" width="683"></p>
+<p align="center"><img src="docs/notes.png" alt="Quick notes under the Ask box, two with a reminder" width="683"></p>
 
 **League table.** Click your team's position on the match card to see the table for a few seconds.
 
