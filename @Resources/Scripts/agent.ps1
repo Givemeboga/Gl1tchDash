@@ -104,6 +104,7 @@ $state = [ordered]@{
     wx_line = ''; cal_line = ''; cal_title = ''; cal_kick = '0'; gh_stat = ''; gh_ci = 'none'; n1_aff = ''; n2_aff = ''; m_table = ''
     net_at = '0'; net_time = ''; wx_at = '0'; wx_time = ''; m_link = ''; cal_link = ''; m_won = ''; gh_anniv = '0'; n1_plain = ''
     watch = ''; watch_id = '0'
+    wx_short = ''
 }
 $statePath = Join-Path $DataDir 'state.txt'
 # Leftovers from interrupted writes (*.tmp) older than an hour.
@@ -143,13 +144,15 @@ try {
     # Rain chance for the next 12 hours (data\rain.txt feeds the bars), sunrise/sunset, UV and air quality.
     $hourKey = (Get-Date).ToString('yyyy-MM-ddTHH:00', $Inv)
     $hi0 = [array]::IndexOf([string[]]@($w.hourly.time), $hourKey)
-    $wx = @()
+    $wx = @(); $short = @()
     if ($hi0 -ge 0) {
         $rain = @(); for ($k = 0; $k -lt 12; $k++) { $v = $w.hourly.precipitation_probability[$hi0 + $k]; $rain += $(if ($null -eq $v) { 0 } else { [int]$v }) }
         Write-Utf8 (Join-Path $DataDir 'rain.txt') ('r=' + ($rain -join ',') + "`r`n")
         $first = -1; for ($k = 0; $k -lt 12; $k++) { if ($rain[$k] -ge 50) { $first = $k; break } }
+        # The header shows only what matters now ($short); the full line is in the weather's hover text
         if ($first -eq 0) { $wx += 'Rain likely now' } elseif ($first -gt 0) { $wx += 'Rain at ' + (Get-Date).Date.AddHours((Get-Date).Hour + $first).ToString($(if ($Clock24 -eq 1) { 'H:00' } else { 'h tt' }), $Inv) }
     }
+    if ($wx.Count) { $short += $wx[0] -replace '^Rain at', 'Rain from' }
     # When rain should start in the next 3 hours (15-minute forecast), for the pill's "Rain in N min".
     # 0 when it's already raining or nothing is expected. Seconds since 1601, like a Rainmeter Time measure.
     $rainAt = '0'; $rainLen = 0
@@ -176,13 +179,15 @@ try {
     $sr = [datetime]::Parse($w.daily.sunrise[0], $Inv); $ss = [datetime]::Parse($w.daily.sunset[0], $Inv)
     $hm = $(if ($Clock24 -eq 1) { 'H:mm' } else { 'h:mm' })
     $wx += '↑ ' + $sr.ToString($hm, $Inv) + ' ↓ ' + $ss.ToString($hm, $Inv)
-    $wx += 'UV ' + [math]::Round([double]$w.daily.uv_index_max[0])
+    $uv = [math]::Round([double]$w.daily.uv_index_max[0]); $wx += "UV $uv"
+    if ($uv -ge 6 -and (Get-Date) -gt $sr -and (Get-Date) -lt $ss.AddHours(-3)) { $short += "High UV ($uv)" }
     try {
         $aq = Get-Json ('https://air-quality-api.open-meteo.com/v1/air-quality?latitude={0}&longitude={1}&current=european_aqi' -f $Lat.ToString($Inv), $Lon.ToString($Inv))
         $a = [double]$aq.current.european_aqi
         $wx += 'Air ' + $(if ($a -le 20) { 'good' } elseif ($a -le 40) { 'fair' } elseif ($a -le 60) { 'moderate' } elseif ($a -le 80) { 'poor' } else { 'very poor' })
+        if ($a -gt 60) { $short += $wx[-1] }
     } catch { }
-    $state.wx_line = $wx -join ' · '
+    $state.wx_line = $wx -join ' · '; $state.wx_short = $short -join ' · '
     $state.wx_at = Stamp; $state.wx_time = (Get-Date).ToString($TF, $Inv); $netOk = $true
     Set-Health 'wx' 'ok' "Open-Meteo · $City" $true
 } catch { Set-Health 'wx' 'bad' "Couldn't reach Open-Meteo" $false }
@@ -775,7 +780,7 @@ function Plain-News([string]$Headline) {
 $now = Get-Date
 $part = if ($now.Hour -ge 5 -and $now.Hour -lt 12) { 'morning' } elseif ($now.Hour -ge 12 -and $now.Hour -lt 17) { 'afternoon' } elseif ($now.Hour -ge 17 -and $now.Hour -lt 22) { 'evening' } else { 'night' }
 $today = $now.ToString('yyyy-MM-dd', $Inv)
-$cacheKey = "$today $part|ollama6|$Clock24$TempF$TeamId|"
+$cacheKey = "$today $part|ollama7|$Clock24$TempF$TeamId|"
 $cachePath = Join-Path $DataDir 'morning.txt'
 $cached = ''
 if (Test-Path $cachePath) { $cached = [IO.File]::ReadAllText($cachePath) }
@@ -815,8 +820,8 @@ if ($cached.StartsWith($cacheKey)) {
         if ($wx -ne $state.cond -or -not ($state.m_title -and $matchWhen)) { $parts += "$wx." }
     }
     if ($state.m_title -and $matchWhen) {
-        $teams = $state.m_title -replace ' vs ', ' play '
-        $parts += "$teams $matchWhen."
+        # The match card names the opponent
+        $parts += "$TeamName play $matchWhen."
     }
     $news = ''
     if ($state.n1_title -and $AdaOn) { $news = Plain-News $state.n1_title }
