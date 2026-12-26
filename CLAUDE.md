@@ -238,7 +238,7 @@ Left to do / not verified:
 
 ## Installer (2026-12-20, user asked)
 
-- `tools/build-rmskin.ps1 -Version x.y.z` -> `dist/Gl1tchDash_x.y.z.rmskin` (dist/ is git-ignored). Zip of RMSKIN.ini + `Skins/Gl1tchDash/<git ls-files>` minus .git*, CLAUDE.md, docs/, tools/, from the working tree (so the UTF-16 files stay UTF-16), then the 16-byte footer (int64 zip size, flags 0, "RMSKIN\0"). `VariableFiles=Gl1tchDash\@Resources\Local.inc` keeps settings on update; data/ (notes, history, stats) goes to Rainmeter's @Backup on "Backup and replace".
+- `tools/build-rmskin.ps1 -Version x.y.z` -> `dist/Gl1tchDash_x.y.z.rmskin` (dist/ is git-ignored). Zip of RMSKIN.ini + `Skins/Gl1tchDash/<git ls-files>` minus .git*, CLAUDE.md, docs/, tools/, from the working tree (so the UTF-16 files stay UTF-16), then the 16-byte footer (int64 zip size, flags 0, "RMSKIN\0"). `MergeSkins=1` (since 1.2.0): files are replaced in place, so an update keeps Local.inc and data/. Up to 1.1.0 it used `VariableFiles`, which did nothing (the installer needs the file in the package too, and Local.inc never is): updating lost settings and notes into `Skins\@Backup` (found 2026-12-26 in Rainmeter's DialogInstall.cpp and by replaying 1.1.0 -> 1.2.0 in a scratch folder). The build stamps the version into Variables.inc and Dash.ini's `[Metadata]`.
 - Plugins are not bundled (third-party unsigned DLLs; a package with plugins must carry 32- and 64-bit copies); the README's optional extras explain them.
 - Checked 2026-12-20: SkinInstaller.exe showed Name/Author/Version 1.0.0, "Backup and replace", load included skin; cancelled without installing. Not installed on a clean PC yet.
 
@@ -327,3 +327,12 @@ Left to do / not verified:
 - Text sizes: 8 small, 9 normal, 11 titles and arrows; larger only for the pill clock (14), temperature (21), focus timer (30) and clock (33); 6 only in the badge letters. Settings rows: label 6 px and help text 21 px below the row's line (43-44 px rows).
 - Checked on screen: three themes, Display/Sections/Extras tabs, notes, sky card, all eight icons, the rain line (faked).
 - A formula with spaces in a bang must be in quotes: `!SetVariable X (a ? b : c)` reads "?" as a skin name and does nothing (the news page arrows never worked by click until 2026-12-26; tests by bang had hidden it).
+
+## Pre-release check (2026-12-26, user asked to look for problems, fix them, then optimize)
+
+- agent.ps1 asks for all its fixed addresses at once (`Start-Get`, HttpClient) and picks them up with `Get-Bytes` / `Get-Text` / `Get-Json`: 21 s -> 8 s without Ada, same data. Add any new fixed address to the `Start-Get` line. team.ps1 asks for five leagues at a time (unknown name 8.8 s -> 3.8 s).
+- Calendar: one odd event (no SUMMARY or UID, bad date) used to fail the whole calendar; now it is skipped by itself. Repeats are counted in the event's own zone (IANA names through `$zones`, Outlook's long names too), monthly rules understand BYDAY=2TU / -1FR / BYSETPOS / BYMONTHDAY, text is read as UTF-8, reminders inside an event are ignored.
+- No match scheduled and every ESPN call answered: the card says so and match.txt gets kick=0 (it used to keep the last match). Table: groups (MLS East/West), 21st/22nd/23rd.
+- ask.ps1: an answer cut off in the middle of its JSON shows the text, not the JSON (`Json-Text`).
+- gamewatch.ps1 talks to the skin with `[GwPeek]::Send` (WM_COPYDATA) instead of starting Rainmeter.exe for every message (after Rainmeter closed, that could start it again). A new copy waits up to 6 s for the old one to end, so a restart can't leave the widget without one. When the skin's window changes it sends Hid/GameMode/media again.
+- CPU, closed, % of one core (32 threads here): 3.8 normal, 2.7 with the ticker stopped; stopping the updates of the 370 WebParser children saved 0.2, so they were left alone.

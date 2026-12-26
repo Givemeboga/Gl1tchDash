@@ -14,7 +14,11 @@ param([string]$Config = 'Gl1tchDash\Dash', [string]$DataDir = (Join-Path $PSScri
 
 $created = $false
 $mutex = New-Object Threading.Mutex($true, 'Local\Gl1tchDashGameWatch', [ref]$created)
-if (-not $created) { exit }
+if (-not $created) {
+    # After "Restart widget" the copy from before may need a moment to notice that Rainmeter closed. Still taken: one is running.
+    $mine = $false; try { $mine = $mutex.WaitOne(6000) } catch [Threading.AbandonedMutexException] { $mine = $true }
+    if (-not $mine) { exit }
+}
 
 Add-Type @'
 using System;
@@ -158,7 +162,7 @@ public static class GwPeek {
         return IntPtr.Zero;
     }
     // Rainmeter takes bangs through WM_COPYDATA; starting Rainmeter.exe for each one would be too slow here.
-    static void Send(string bangs) {
+    public static void Send(string bangs) {
         IntPtr w = FindWindow("DummyRainWClass", "Rainmeter control window"); if (w == IntPtr.Zero) return;
         var d = new COPYDATA(); d.dwData = (IntPtr)1; d.cbData = (bangs.Length + 1) * 2; d.lpData = Marshal.StringToHGlobalUni(bangs);
         IntPtr r; SendMessageTimeout(w, 0x004A, IntPtr.Zero, ref d, 2, 2000, out r); Marshal.FreeHGlobal(d.lpData);
@@ -482,9 +486,8 @@ public static class AppVol {
 
 $rmProc = Get-Process Rainmeter -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $rmProc) { exit }
-$rm = $rmProc.Path
 $state = 0; $seen = 0; $count = 0; $tick = 0
-$hid = 0; $hidCount = 0; $skin = [IntPtr]::Zero
+$hid = 0; $hidCount = 0; $skin = [IntPtr]::Zero; $known = [IntPtr]::Zero
 $suffix = '\' + $Config + '\' + ($Config -split '\\')[-1] + '.ini'
 
 # ---------------------------------------------------------------- what's playing
@@ -570,7 +573,7 @@ function Publish-Media([bool]$Always) {
     $txt = -join ($media.Keys | ForEach-Object { $v = $media[$_]; "$_=" + $(if ($v -is [double]) { [math]::Round($v).ToString($ci) } else { "$v" }) + "`r`n" })
     if ($txt -eq $script:sent -and -not $Always) { return }
     try { [IO.File]::WriteAllText("$mediaTxt.tmp", $txt, (New-Object Text.UTF8Encoding $false)); Move-Item "$mediaTxt.tmp" $mediaTxt -Force; $script:sent = $txt } catch { return }
-    & $rm '!CommandMeasure' 'MeasureMedia' 'Update' $Config
+    [GwPeek]::Send("[!CommandMeasure MeasureMedia Update `"$Config`"]")
 }
 function Read-Command {
     for ($i = 0; $i -lt 5; $i++) { try { foreach ($l in [IO.File]::ReadAllLines($mediaIni)) { if ($l.StartsWith('Cmd=')) { return $l.Substring(4).Trim() } }; return '' } catch { Start-Sleep -Milliseconds 20 } }
@@ -626,7 +629,11 @@ while ($true) {
         else {
             $cov = $false
             try {
-                if ($skin -eq [IntPtr]::Zero) { $skin = [GwWin]::FindSkin($suffix) }
+                if ($skin -eq [IntPtr]::Zero) {
+                    $skin = [GwWin]::FindSkin($suffix)
+                    # A new window = the skin was loaded again and forgot what it was told: say it again
+                    if ($skin -ne [IntPtr]::Zero -and $skin -ne $known) { if ($known -ne [IntPtr]::Zero) { $hid = 0; $state = 0; $sent = '' }; $known = $skin }
+                }
                 $cov = [GwWin]::Covered($skin, [uint32]$rmProc.Id)
             } catch { }
             if ($cov) { $hidCount++ } else { $hidCount = 0 }
@@ -639,8 +646,7 @@ while ($true) {
             } catch { }
             if ($want -ne $hid) {
                 $hid = $want
-                & $rm '!SetVariable' 'Hid' "$hid" $Config
-                & $rm '!UpdateMeasureGroup' 'PillQ' $Config
+                [GwPeek]::Send("[!SetVariable Hid $hid `"$Config`"][!UpdateMeasureGroup PillQ `"$Config`"]")
             }
         }
         $covDue = $loop.ElapsedMilliseconds + $(if ($hid -eq 1) { 500 } else { 250 })
@@ -656,8 +662,7 @@ while ($true) {
         if ($fs -eq $seen) { $count++ } else { $seen = $fs; $count = 1 }
         if ($count -ge 2 -and $seen -ne $state) {
             $state = $seen
-            & $rm '!SetVariable' 'GameMode' "$state" $Config
-            & $rm '!UpdateMeasure' 'MeasureGameApply' $Config
+            [GwPeek]::Send("[!SetVariable GameMode $state `"$Config`"][!UpdateMeasure MeasureGameApply `"$Config`"]")
         }
     }
     if ($tick % 30 -eq 0) { $skin = [IntPtr]::Zero }   # look the window up again: it changes after a refresh

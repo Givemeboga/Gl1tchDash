@@ -24,8 +24,11 @@ $out = Join-Path $dist "Gl1tchDash_$Version.rmskin"
 $zipPath = "$out.zip"
 if (Test-Path $zipPath) { Remove-Item $zipPath }
 
+# MergeSkins: new files go over the old ones and the rest stays, so an update keeps Local.inc (settings) and
+# data\ (notes, history, stats). Without it Rainmeter moves the whole old folder to @Backup, and VariableFiles
+# doesn't help: it only works for a file that is in the package too, which Local.inc never is.
 $ini = "[rmskin]`r`nName=Gl1tchDash`r`nAuthor=Givemeboga`r`nVersion=$Version`r`nMinimumRainmeter=4.5.0`r`nMinimumWindows=10.0`r`n" +
-       "LoadType=Skin`r`nLoad=Gl1tchDash\Dash\Dash.ini`r`nVariableFiles=Gl1tchDash\@Resources\Local.inc`r`n"
+       "LoadType=Skin`r`nLoad=Gl1tchDash\Dash\Dash.ini`r`nMergeSkins=1`r`n"
 
 $zip = [IO.Compression.ZipFile]::Open($zipPath, 'Create')
 try {
@@ -37,10 +40,18 @@ try {
         if ($f -eq '@Resources/Variables.inc') {
             # Stamp the version, so the widget's update check knows what it is.
             $vt = [IO.File]::ReadAllText((Join-Path $root $f), [Text.Encoding]::Unicode)
-            $vt = [regex]::Replace($vt, '(?m)^WidgetVersion=.*$', "WidgetVersion=$Version")
+            $vt = [regex]::Replace($vt, '(?m)^WidgetVersion=[^\r\n]*', "WidgetVersion=$Version")
             $e = $zip.CreateEntry("Skins/Gl1tchDash/$f")
             $w = New-Object IO.StreamWriter($e.Open(), (New-Object Text.UnicodeEncoding $false, $true))
             $w.Write($vt); $w.Close()
+            continue
+        }
+        if ($f -eq 'Dash/Dash.ini') {
+            $dt = [IO.File]::ReadAllText((Join-Path $root $f), [Text.Encoding]::Unicode)
+            $dt = [regex]::Replace($dt, '(?m)^Version=[^\r\n]*', "Version=$Version")
+            $e = $zip.CreateEntry("Skins/Gl1tchDash/$f")
+            $w = New-Object IO.StreamWriter($e.Open(), (New-Object Text.UnicodeEncoding $false, $true))
+            $w.Write($dt); $w.Close()
             continue
         }
         [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, (Join-Path $root $f), "Skins/Gl1tchDash/$f", 'Optimal') | Out-Null

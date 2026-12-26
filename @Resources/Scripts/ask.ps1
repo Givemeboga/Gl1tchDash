@@ -205,6 +205,13 @@ function Ask-Model([string]$system, [string]$prompt, [int]$limit, [bool]$json) {
     return ([string]$res.response -replace '(?s)<think>.*?</think>', '')
 }
 
+# One text field of Ada's JSON answer, also when the answer was cut off before the JSON ended.
+function Json-Text([string]$Raw, [string]$Name) {
+    $m = [regex]::Match($Raw, '"' + $Name + '"\s*:\s*"((?:[^"\\]|\\.)*)')
+    if (-not $m.Success) { return '' }
+    return ($m.Groups[1].Value -replace '\\[nrt]', ' ' -replace '\\(["\\/])', '$1')
+}
+
 # Fit the box: keep whole sentences that fit, otherwise cut at a word.
 function Fit-Box([string]$text, [int]$maxLen) {
     $text = ($text -replace '`', '' -replace '[\r\n]+', ' ' -replace '\*\*?', '' -replace '\s{2,}', ' ').Trim()
@@ -249,7 +256,7 @@ if ($Mode -eq 'explain') {
         # Join the two parts; if the JSON is broken, fall back to the raw text.
         # Trim "what" on its own so the "do" sentence always fits in the box.
         try {
-            $o = $raw | ConvertFrom-Json
+            try { $o = $raw | ConvertFrom-Json } catch { $o = @{ what = (Json-Text $raw 'what'); do = (Json-Text $raw 'do') } }
             # Shorten a sentence by cutting before a clause ("that ...", "via ...", ", ..."), so it still reads whole.
             function Fit([string]$s, [int]$n) {
                 $s = ($s -replace '\s+', ' ').Trim().TrimEnd('.')
@@ -411,7 +418,7 @@ try {
 
     $raw = Ask-Model $system $prompt $limit $json
     if ($json) {
-        try { $o = $raw | ConvertFrom-Json; if ($o.a) { $raw = [string]$o.a; $widget = [bool]$o.w } } catch { }
+        try { $o = $raw | ConvertFrom-Json; if ($o.a) { $raw = [string]$o.a; $widget = [bool]$o.w } } catch { $x = Json-Text $raw 'a'; if ($x) { $raw = $x } }
     }
     # The model sometimes tacks a command onto "what is" answers: keep commands only for how-to questions.
     if (-not $tag -and $q -notmatch '(?i)\b(how|command|cmd|powershell|terminal|run|check|find|list|show|see|get|install|enable|disable|fix)\b') {

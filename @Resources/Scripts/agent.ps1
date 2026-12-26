@@ -49,15 +49,34 @@ if (-not (Test-Path $histFile)) { [IO.File]::WriteAllText($histFile, "n=0`r`n" +
 $localInc = Join-Path $DataDir '..\Local.inc'
 if (-not (Test-Path $localInc)) {
     $txt = "; Gl1tchDash: your own settings, not tracked by git. Anything here overrides Variables.inc.`r`n" +
-           "; Example: City=Paris / Lat=48.8566 / Lon=2.3522 / GitHubUser=yourname. Save, then right-click > Refresh skin.`r`n[Variables]`r`n"
+           "; Example: City=Paris / Lat=48.8566 / Lon=2.3522 / GitHubUser=yourname. Save, then right-click the widget > Restart widget.`r`n[Variables]`r`n"
     [IO.File]::WriteAllText($localInc, $txt, (New-Object Text.UnicodeEncoding $false, $true))
 }
 
 # Windows PowerShell 5.1 decodes a reply without a charset as Latin-1 ("AtlÃ©tico"), so read the bytes as UTF-8.
-function Get-Json([string]$Url, [int]$Timeout = 20) {
-    $r = Invoke-WebRequest -Uri $Url -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec $Timeout
-    return ([Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) | ConvertFrom-Json)
+# Most of the run is waiting for web servers, so the pages that are always needed are all asked for at the start
+# (Start-Get) and picked up where they are used (Get-Bytes). One that failed early is asked for once more there.
+$early = @{}; $http = $null
+try {
+    Add-Type -AssemblyName System.Net.Http
+    [Net.ServicePointManager]::DefaultConnectionLimit = 6
+    $hh = New-Object Net.Http.HttpClientHandler; $hh.AutomaticDecompression = [Net.DecompressionMethods]'GZip, Deflate'
+    $http = New-Object Net.Http.HttpClient $hh; $http.Timeout = [TimeSpan]::FromSeconds(25)
+    [void]$http.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', $UA)
+} catch { $http = $null }
+function Start-Get([string[]]$Urls) { if ($http) { foreach ($u in $Urls) { if (-not $early.ContainsKey($u)) { $early[$u] = $http.GetByteArrayAsync($u) } } } }
+function Get-Bytes([string]$Url, [int]$Timeout = 20) {
+    $t = $early[$Url]
+    if ($t) {
+        $early.Remove($Url); $done = $false
+        try { $done = $t.Wait($Timeout * 1000) } catch { }
+        if ($done) { return , $t.Result }
+        if (-not $t.IsFaulted) { throw 'No answer in time' }
+    }
+    return , (Invoke-WebRequest -Uri $Url -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec $Timeout).RawContentStream.ToArray()
 }
+function Get-Text([string]$Url, [int]$Timeout = 20) { return [Text.Encoding]::UTF8.GetString((Get-Bytes $Url $Timeout)) }
+function Get-Json([string]$Url, [int]$Timeout = 20) { return (Get-Text $Url $Timeout | ConvertFrom-Json) }
 function Clean([string]$s) {
     if ($null -eq $s) { return '' }
     return (($s -replace '[\r\n\t]+', ' ') -replace '\s{2,}', ' ').Trim()
@@ -121,6 +140,23 @@ if (Test-Path $statePath) {
 # Day-only flags are worked out fresh on every run (carrying them over kept yesterday's trophy after midnight).
 $state.m_won = ''; $state.gh_anniv = '0'
 
+# ---------------------------------------------------------------- the addresses, all asked for at once
+$aqUrl = 'https://air-quality-api.open-meteo.com/v1/air-quality?latitude={0}&longitude={1}&current=european_aqi' -f $Lat.ToString($Inv), $Lon.ToString($Inv)
+$feeds = @(
+    @('Hacker News', 'https://feeds.feedburner.com/TheHackersNews'), @('Krebs', 'https://krebsonsecurity.com/feed/'),
+    @('Dark Reading', 'https://www.darkreading.com/rss.xml'), @('SANS', 'https://isc.sans.edu/rssfeed.xml'))
+# The team's league, the European cups, and the domestic cups ESPN covers for that league.
+$cups = @{ 'esp.1' = @('esp.copa_del_rey', 'esp.super_cup'); 'eng.1' = @('eng.fa', 'eng.league_cup'); 'ita.1' = @('ita.coppa_italia'); 'ger.1' = @('ger.dfb_pokal'); 'fra.1' = @('fra.coupe_de_france') }
+$leagues = @(@($League, 'uefa.champions', 'uefa.europa') + @($cups[$League]) | Where-Object { $_ } | Select-Object -Unique)
+function Team-Url([string]$Lg) { return "https://site.api.espn.com/apis/site/v2/sports/soccer/$Lg/teams/$TeamId/schedule" }
+$tableUrl = "https://site.api.espn.com/apis/v2/sports/soccer/$League/standings"
+$graphUrl = "https://github.com/users/$GitHubUser/contributions"
+$repoUrl = "https://api.github.com/users/$GitHubUser/repos?per_page=100&sort=pushed"
+$prUrl = "https://api.github.com/search/issues?q=author:$GitHubUser+type:pr+state:open&sort=updated&per_page=3"
+$issueUrl = "https://api.github.com/search/issues?q=user:$GitHubUser+type:issue+state:open&sort=updated&per_page=3"
+$userUrl = "https://api.github.com/users/$GitHubUser"
+Start-Get (@($aqUrl, $graphUrl, $repoUrl, $prUrl, $issueUrl, $userUrl, $tableUrl) + @($feeds | ForEach-Object { $_[1] }) + @($leagues | ForEach-Object { "$(Team-Url $_)?fixture=true"; Team-Url $_ }))
+
 # ---------------------------------------------------------------- weather
 try {
     $u = 'https://api.open-meteo.com/v1/forecast?latitude={0}&longitude={1}&current=temperature_2m,weather_code,is_day&hourly=precipitation_probability&minutely_15=precipitation&forecast_minutely_15=12&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=2{2}' -f `
@@ -182,7 +218,7 @@ try {
     $uv = [math]::Round([double]$w.daily.uv_index_max[0]); $wx += "UV $uv"
     if ($uv -ge 6 -and (Get-Date) -gt $sr -and (Get-Date) -lt $ss.AddHours(-3)) { $short += "High UV ($uv)" }
     try {
-        $aq = Get-Json ('https://air-quality-api.open-meteo.com/v1/air-quality?latitude={0}&longitude={1}&current=european_aqi' -f $Lat.ToString($Inv), $Lon.ToString($Inv))
+        $aq = Get-Json $aqUrl
         $a = [double]$aq.current.european_aqi
         $wx += 'Air ' + $(if ($a -le 20) { 'good' } elseif ($a -le 40) { 'fair' } elseif ($a -le 60) { 'moderate' } elseif ($a -le 80) { 'poor' } else { 'very poor' })
         if ($a -gt 60) { $short += $wx[-1] }
@@ -216,9 +252,6 @@ try {
 # Four sources, newest first. The same story from two of them becomes one entry ("Hacker News + Krebs").
 # data\news.txt (written at the end) holds the 8 stories the news card pages through.
 $top3 = @(); $stories = @()
-$feeds = @(
-    @('Hacker News', 'https://feeds.feedburner.com/TheHackersNews'), @('Krebs', 'https://krebsonsecurity.com/feed/'),
-    @('Dark Reading', 'https://www.darkreading.com/rss.xml'), @('SANS', 'https://isc.sans.edu/rssfeed.xml'))
 function X-Text($n) { if ($n -is [Xml.XmlElement]) { return Clean $n.InnerText }; if ($n -is [array]) { return X-Text $n[0] }; return Clean ([string]$n) }
 function Plain-Html([string]$h) { return Clean ([Net.WebUtility]::HtmlDecode(($h -replace '<[^>]+>', ' '))) }
 # The words that say what a headline is about, to spot the same story in two sources.
@@ -229,9 +262,9 @@ function Key-Words([string]$t) {
 $feedsOk = 0; $feedCount = 0
 foreach ($f in $feeds) {
     try {
-        $resp = Invoke-WebRequest -Uri $f[1] -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 12
+        $xml = Get-Bytes $f[1] 12
         $rss = New-Object Xml.XmlDocument; $rss.XmlResolver = $null
-        $ms = New-Object IO.MemoryStream (, $resp.RawContentStream.ToArray()); $rss.Load($ms)
+        $ms = New-Object IO.MemoryStream (, $xml); $rss.Load($ms)
         $feedsOk++
         foreach ($it in @($rss.rss.channel.item)) {
             $title = Plain-Html (X-Text $it.title); $link = X-Text $it.link
@@ -301,14 +334,11 @@ function Comp-Name([string]$n) {
     if ($n -match '(?i)carabao|league cup') { return 'League Cup' }
     return ($n -replace '^(?i)(Spanish|English|Italian|German|French|Portuguese|Dutch|Belgian|Turkish|Scottish|Mexican|Brazilian|Argentine|Saudi) ', '')
 }
-# The team's league, the European cups, and the domestic cups ESPN covers for that league.
-$cups = @{ 'esp.1' = @('esp.copa_del_rey', 'esp.super_cup'); 'eng.1' = @('eng.fa', 'eng.league_cup'); 'ita.1' = @('ita.coppa_italia'); 'ger.1' = @('ger.dfb_pokal'); 'fra.1' = @('fra.coupe_de_france') }
-$leagues = @(@($League, 'uefa.champions', 'uefa.europa') + @($cups[$League]) | Where-Object { $_ } | Select-Object -Unique)
-$espnOk = $false
+$espnOk = $false; $fixturesMissed = 0
 $future = @(); $past = @()
 foreach ($lg in $leagues) {
-    $base = "https://site.api.espn.com/apis/site/v2/sports/soccer/$lg/teams/$TeamId/schedule"
-    try { $fxj = Get-Json "$base`?fixture=true"; $espnOk = $true; foreach ($e in @($fxj.events)) { if ($e) { $e | Add-Member -NotePropertyName _lg -NotePropertyValue $lg -Force; $future += $e } } } catch {}
+    $base = Team-Url $lg
+    try { $fxj = Get-Json "$base`?fixture=true"; $espnOk = $true; foreach ($e in @($fxj.events)) { if ($e) { $e | Add-Member -NotePropertyName _lg -NotePropertyValue $lg -Force; $future += $e } } } catch { $fixturesMissed++ }
     try { $past += @((Get-Json $base).events) } catch {}
 }
 try {
@@ -339,6 +369,10 @@ try {
         $kickSec = [int64]($kick - (New-Object DateTime 1601, 1, 1)).TotalSeconds
         $state.m_link = "https://www.espn.com/soccer/match/_/gameId/$($next.id)"
         Write-Utf8 (Join-Path $DataDir 'match.txt') ("id=$($next.id)`r`nleague=$($next._lg)`r`nkick=$kickSec`r`n")
+    } elseif ($fixturesMissed -eq 0) {
+        # Nothing scheduled (season over, or a new team): don't leave the last match on the card.
+        $state.m_title = 'No upcoming match found'; $state.m_when = ''; $state.m_comp = ''; $state.m_opp = '?'; $state.m_link = ''
+        Write-Utf8 (Join-Path $DataDir 'match.txt') "id=`r`nleague=`r`nkick=0`r`n"
     }
     $done = $past | Where-Object {
         $_ -and $_.date -and ([datetime]::Parse($_.date, $Inv).ToUniversalTime() -lt $now) -and
@@ -405,7 +439,7 @@ if ($TeamId -ne 83) {
 
 # ---------------------------------------------------------------- GitHub contributions -> PNG
 try {
-    $html = (Invoke-WebRequest -Uri "https://github.com/users/$GitHubUser/contributions" -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 20).Content
+    $html = Get-Text $graphUrl
     $levels = @{}
     $tips = @{}
     foreach ($m in [regex]::Matches($html, '<tool-tip\b[^>]*\bfor="([^"]+)"[^>]*>(\d+|No) contributions?')) {
@@ -475,10 +509,10 @@ try {
 # ---------------------------------------------------------------- GitHub status (public API, no token)
 try {
     $gh = @{ 'User-Agent' = $UA; 'Accept' = 'application/vnd.github+json' }
-    $repos = @((Invoke-RestMethod -Uri "https://api.github.com/users/$GitHubUser/repos?per_page=100&sort=pushed" -Headers $gh -TimeoutSec 20) | ForEach-Object { $_ })   # 5.1 returns a JSON array as one object
+    $repos = @((Get-Json $repoUrl) | ForEach-Object { $_ } | Where-Object { $_ })   # 5.1 returns a JSON array as one object
     $stars = 0; foreach ($r in $repos) { $stars += [int]$r.stargazers_count }
-    $prFound = Invoke-RestMethod -Uri "https://api.github.com/search/issues?q=author:$GitHubUser+type:pr+state:open&sort=updated&per_page=3" -Headers $gh -TimeoutSec 20
-    $isFound = Invoke-RestMethod -Uri "https://api.github.com/search/issues?q=user:$GitHubUser+type:issue+state:open&sort=updated&per_page=3" -Headers $gh -TimeoutSec 20
+    $prFound = Get-Json $prUrl
+    $isFound = Get-Json $issueUrl
     $prs = [int]$prFound.total_count; $iss = [int]$isFound.total_count
     $fail = @{ id = '0'; repo = ''; name = ''; link = '' }
     $bits = @(); $ci = 'none'
@@ -528,7 +562,7 @@ try {
 } catch { }
 # GitHub anniversary: on the day the account was created, the greeting says "N years on GitHub today".
 try {
-    $ghUser = Invoke-RestMethod -Uri "https://api.github.com/users/$GitHubUser" -Headers @{ 'User-Agent' = $UA; 'Accept' = 'application/vnd.github+json' } -TimeoutSec 20
+    $ghUser = Get-Json $userUrl
     $born = [datetime]::Parse([string]$ghUser.created_at, $Inv).ToLocalTime()
     $td = Get-Date
     if ($born.Month -eq $td.Month -and $born.Day -eq $td.Day -and $td.Year -gt $born.Year) { $state.gh_anniv = [string]($td.Year - $born.Year) }
@@ -629,67 +663,110 @@ if ($stories.Count -gt 0) {
 }
 
 # ---------------------------------------------------------------- calendar (private iCal link in Local.inc)
-function Read-IcsTime([string]$prop, [string]$val) {
-    $tzid = [regex]::Match($prop, 'TZID=([^;:]+)')
-    if ($val -match '^\d{8}$') { return $null }   # all-day: not shown
-    $dt = [datetime]::ParseExact(($val -replace 'Z$', ''), 'yyyyMMddTHHmmss', $Inv)
-    if ($val.EndsWith('Z')) { return [DateTime]::SpecifyKind($dt, 'Utc').ToLocalTime() }
-    if ($tzid.Success) {
-        try { $tz = [TimeZoneInfo]::FindSystemTimeZoneById($tzid.Groups[1].Value.Trim('"')); return [TimeZoneInfo]::ConvertTime($dt, $tz, [TimeZoneInfo]::Local) } catch { }
+# Calendars name time zones the internet's way ("Europe/Paris"); .NET Framework only knows Windows' names.
+$zones = @{}
+foreach ($z in 'Romance Standard Time=Paris,Madrid,Brussels,Copenhagen', 'W. Europe Standard Time=Berlin,Amsterdam,Rome,Vienna,Zurich,Stockholm,Oslo,Luxembourg,Monaco,Malta', 'Central Europe Standard Time=Prague,Budapest,Belgrade,Bratislava,Ljubljana',
+    'Central European Standard Time=Warsaw,Zagreb,Sarajevo,Skopje', 'GMT Standard Time=London,Dublin,Lisbon', 'GTB Standard Time=Athens,Bucharest', 'FLE Standard Time=Helsinki,Kiev,Kyiv,Riga,Sofia,Tallinn,Vilnius', 'Turkey Standard Time=Istanbul', 'Russian Standard Time=Moscow',
+    'W. Central Africa Standard Time=Tunis,Algiers,Lagos', 'Morocco Standard Time=Casablanca', 'Egypt Standard Time=Cairo', 'South Africa Standard Time=Johannesburg', 'E. Africa Standard Time=Nairobi', 'Israel Standard Time=Jerusalem', 'Arab Standard Time=Riyadh,Kuwait', 'Arabian Standard Time=Dubai',
+    'India Standard Time=Kolkata,Calcutta', 'SE Asia Standard Time=Bangkok,Jakarta,Ho_Chi_Minh', 'Singapore Standard Time=Singapore,Manila,Kuala_Lumpur', 'China Standard Time=Shanghai,Hong_Kong', 'Tokyo Standard Time=Tokyo', 'Korea Standard Time=Seoul',
+    'AUS Eastern Standard Time=Sydney,Melbourne', 'E. Australia Standard Time=Brisbane', 'W. Australia Standard Time=Perth', 'New Zealand Standard Time=Auckland', 'Eastern Standard Time=New_York,Toronto,Detroit', 'Central Standard Time=Chicago', 'Mountain Standard Time=Denver', 'US Mountain Standard Time=Phoenix',
+    'Pacific Standard Time=Los_Angeles,Vancouver', 'E. South America Standard Time=Sao_Paulo', 'Argentina Standard Time=Buenos_Aires', 'SA Pacific Standard Time=Bogota,Lima', 'UTC=UTC,GMT,Etc') { $n, $c = $z -split '='; foreach ($x in $c.Split(',')) { $zones[$x] = $n } }
+function Ics-Zone([string]$Prop, [string]$Val) {
+    if ($Val.EndsWith('Z')) { return [TimeZoneInfo]::Utc }
+    $m = [regex]::Match($Prop, 'TZID=(?:"([^"]+)"|([^;:]+))')
+    if ($m.Success) {
+        $id = $m.Groups[1].Value + $m.Groups[2].Value
+        foreach ($n in $id, $zones[($id -split '/')[-1]]) { if ($n) { try { return [TimeZoneInfo]::FindSystemTimeZoneById($n) } catch { } } }
+        $z = @([TimeZoneInfo]::GetSystemTimeZones() | Where-Object { $_.DisplayName -eq $id })[0]; if ($z) { return $z }   # Outlook sometimes writes the long name
     }
-    return $dt
+    return [TimeZoneInfo]::Local
+}
+# The time as written (in its own zone); $null for an all-day date, which isn't shown.
+function Ics-Wall([string]$Val) { if ($Val -match '^\d{8}$') { return $null }; return [datetime]::ParseExact(($Val -replace 'Z$', ''), 'yyyyMMddTHHmmss', $Inv) }
+function Ics-Local([datetime]$Wall, $Zone) {
+    $w = [DateTime]::SpecifyKind($Wall, 'Unspecified'); if ($Zone.IsInvalidTime($w)) { $w = $w.AddHours(1) }   # the hour skipped when summer time starts
+    return [TimeZoneInfo]::ConvertTime($w, $Zone, [TimeZoneInfo]::Local)
+}
+function Read-IcsTime([string]$Prop, [string]$Val) { $w = Ics-Wall $Val; if ($null -eq $w) { return $null }; return (Ics-Local $w (Ics-Zone $Prop $Val)) }
+# The days of one month a monthly rule means: BYDAY=2TU (second Tuesday), -1FR (last Friday), BYMONTHDAY=15, or the start's own day.
+function Month-Days([datetime]$First, $R, [datetime]$Start, $Map) {
+    $len = [DateTime]::DaysInMonth($First.Year, $First.Month); $out = @()
+    if ($R.BYMONTHDAY) { foreach ($d in $R.BYMONTHDAY.Split(',')) { $n = [int]$d; if ($n -lt 0) { $n = $len + 1 + $n }; if ($n -ge 1 -and $n -le $len) { $out += $n } } }
+    elseif ($R.BYDAY) {
+        foreach ($d in $R.BYDAY.Split(',')) {
+            if ($d -notmatch '^([+-]?\d+)?([A-Z]{2})$' -or -not $Map.ContainsKey($Matches[2])) { continue }
+            $pos = $(if ($Matches[1]) { [int]$Matches[1] } elseif ($R.BYSETPOS) { [int]($R.BYSETPOS.Split(',')[0]) } else { 0 }); $wd = $Map[$Matches[2]]
+            $all = @(1..$len | Where-Object { [int]$First.AddDays($_ - 1).DayOfWeek -eq $wd })
+            if ($pos -eq 0) { $out += $all } elseif ($pos -gt 0 -and $pos -le $all.Count) { $out += $all[$pos - 1] } elseif ($pos -lt 0 -and -$pos -le $all.Count) { $out += $all[$pos] }
+        }
+    } elseif ($Start.Day -le $len) { $out += $Start.Day }
+    return @($out | Sort-Object -Unique | ForEach-Object { $First.AddDays($_ - 1) + $Start.TimeOfDay })
 }
 if ($CalendarUrl) {
     try {
         $url = $CalendarUrl -replace '^webcal://', 'https://'
         $host2 = ([uri]$url).Host
         $state.cal_link = $(if ($host2 -match 'google') { 'https://calendar.google.com/' } elseif ($host2 -match 'office365|office\.com|outlook\.office') { 'https://outlook.office.com/calendar/' } elseif ($host2 -match 'outlook|live\.com|hotmail') { 'https://outlook.live.com/calendar/' } elseif ($host2 -match 'icloud') { 'https://www.icloud.com/calendar/' } elseif ($host2) { "https://$host2/" } else { '' })
-        $ics = (Invoke-WebRequest -Uri $url -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec 20).Content
-        if ($ics -is [byte[]]) { $ics = [Text.Encoding]::UTF8.GetString($ics) }
+        $ics = Get-Text $url
+        if ($ics -notmatch 'BEGIN:VCALENDAR') { throw 'Not a calendar' }
         $ics = $ics -replace '\r?\n[ \t]', ''
         $now = Get-Date; $horizon = $now.AddDays(7)
         $occ = New-Object Collections.ArrayList
         $moved = @{}
+        $map = @{ SU = 0; MO = 1; TU = 2; WE = 3; TH = 4; FR = 5; SA = 6 }
         foreach ($ev in [regex]::Matches($ics, '(?s)BEGIN:VEVENT(.*?)END:VEVENT')) {
-            $p = @{}
-            foreach ($l in ($ev.Groups[1].Value -split '\r?\n')) {
-                $m = [regex]::Match($l, '^([A-Z-]+)((?:;[^:]*)?):(.*)$')
-                if ($m.Success) { $k = $m.Groups[1].Value; if ($k -eq 'EXDATE') { $p['EXDATE'] += @(, @($m.Groups[2].Value, $m.Groups[3].Value)) } elseif (-not $p.ContainsKey($k)) { $p[$k] = @($m.Groups[2].Value, $m.Groups[3].Value) } }
-            }
-            if (-not $p.DTSTART -or ($p.STATUS -and $p.STATUS[1] -eq 'CANCELLED')) { continue }
-            $start = Read-IcsTime $p.DTSTART[0] $p.DTSTART[1]
-            if (-not $start) { continue }
-            $title = (Clean (([string]$p.SUMMARY[1]) -replace '\\,', ',' -replace '\\;', ';' -replace '\\n', ' '))
-            if (-not $title) { $title = 'Event' }
-            $uid = [string]$p.UID[1]
-            if ($p['RECURRENCE-ID']) {
-                $rid = Read-IcsTime $p['RECURRENCE-ID'][0] $p['RECURRENCE-ID'][1]
-                if ($rid) { $moved["$uid|$($rid.ToString('s'))"] = 1 }
-            }
-            $ex = @{}
-            foreach ($e in @($p['EXDATE'])) { if ($e) { foreach ($v in $e[1].Split(',')) { $t = Read-IcsTime $e[0] $v; if ($t) { $ex[$t.ToString('s')] = 1 } } } }
-            $times = @()
-            if ($p.RRULE -and -not $p['RECURRENCE-ID']) {
-                $r = @{}; foreach ($kv in $p.RRULE[1].Split(';')) { $a = $kv.Split('='); if ($a.Count -eq 2) { $r[$a[0]] = $a[1] } }
-                $iv = 1; if ($r.INTERVAL) { $iv = [int]$r.INTERVAL }
-                $until = $horizon
-                if ($r.UNTIL) { $u2 = Read-IcsTime '' ($r.UNTIL -replace '^(\d{8})$', '${1}T235959'); if ($u2 -and $u2 -lt $until) { $until = $u2 } }
-                $count = 0; if ($r['COUNT']) { $count = [int]$r['COUNT'] }   # not $r.COUNT: that is the hashtable's size
-                $n = 0; $made = 0
-                $days = @(); if ($r.BYDAY) { $map = @{ SU = 0; MO = 1; TU = 2; WE = 3; TH = 4; FR = 5; SA = 6 }; foreach ($d in $r.BYDAY.Split(',')) { $c = $d -replace '^[+-]?\d+', ''; if ($map.ContainsKey($c)) { $days += $map[$c] } } }
-                while ($n -lt 3000) {
-                    $base = switch ($r.FREQ) { 'DAILY' { $start.AddDays($n * $iv) } 'WEEKLY' { $start.AddDays(7 * $n * $iv) } 'MONTHLY' { $start.AddMonths($n * $iv) } 'YEARLY' { $start.AddYears($n * $iv) } default { $null } }
-                    if (-not $base -or $base -gt $until) { break }
-                    $cands = @($base)
-                    if ($r.FREQ -eq 'WEEKLY' -and $days.Count) { $wk = $base.AddDays(-[int]$base.DayOfWeek); $cands = $days | Sort-Object | ForEach-Object { $wk.AddDays($_) } | Where-Object { $_ -ge $start } }
-                    foreach ($c in $cands) { if ($c -le $until -and ($count -eq 0 -or $made -lt $count)) { $made++; $times += $c } }
-                    if ($count -and $made -ge $count) { break }
-                    $n++
+            try {   # an odd event is skipped; it mustn't hide the others
+                $p = @{}
+                foreach ($l in (($ev.Groups[1].Value -replace '(?s)BEGIN:VALARM.*?END:VALARM', '') -split '\r?\n')) {
+                    $m = [regex]::Match($l, '^([A-Z-]+)((?:;(?:"[^"]*"|[^":])*)?):(.*)$')
+                    if ($m.Success) { $k = $m.Groups[1].Value; if ($k -eq 'EXDATE') { $p['EXDATE'] += @(, @($m.Groups[2].Value, $m.Groups[3].Value)) } elseif (-not $p.ContainsKey($k)) { $p[$k] = @($m.Groups[2].Value, $m.Groups[3].Value) } }
                 }
-            } else { $times = @($start) }
-            foreach ($t in $times) {
-                if ($t -gt $now -and $t -lt $horizon -and -not $ex.ContainsKey($t.ToString('s'))) { [void]$occ.Add([pscustomobject]@{ T = $t; Title = $title; Key = "$uid|$($t.ToString('s'))"; Override = [bool]$p['RECURRENCE-ID'] }) }
-            }
+                if (-not $p.DTSTART -or ($p.STATUS -and $p.STATUS[1] -eq 'CANCELLED')) { continue }
+                $wall = Ics-Wall $p.DTSTART[1]
+                if ($null -eq $wall) { continue }
+                $zone = Ics-Zone $p.DTSTART[0] $p.DTSTART[1]
+                $title = $(if ($p.SUMMARY) { Clean ($p.SUMMARY[1] -replace '\\n', ' ' -replace '\\(.)', '$1' -replace '"', "'") } else { '' })
+                if (-not $title) { $title = 'Event' }
+                $uid = $(if ($p.UID) { $p.UID[1] } else { "$title$wall" })
+                if ($p['RECURRENCE-ID']) {
+                    $rid = Read-IcsTime $p['RECURRENCE-ID'][0] $p['RECURRENCE-ID'][1]
+                    if ($rid) { $moved["$uid|$($rid.ToString('s'))"] = 1 }
+                }
+                $ex = @{}
+                foreach ($e in @($p['EXDATE'])) { if ($e) { foreach ($v in $e[1].Split(',')) { $t = Read-IcsTime $e[0] $v; if ($t) { $ex[$t.ToString('s')] = 1 } } } }
+                $times = @()
+                if ($p.RRULE -and -not $p['RECURRENCE-ID']) {
+                    # Counted in the event's own time zone, so 9:00 stays 9:00 there when summer time starts or ends
+                    $r = @{}; foreach ($kv in $p.RRULE[1].Split(';')) { $a = $kv.Split('='); if ($a.Count -eq 2) { $r[$a[0]] = $a[1] } }
+                    $iv = 1; if ($r.INTERVAL) { $iv = [math]::Max(1, [int]$r.INTERVAL) }
+                    $until = $horizon
+                    if ($r.UNTIL) { $uz = $(if ($r.UNTIL.EndsWith('Z')) { [TimeZoneInfo]::Utc } else { $zone }); $u2 = Ics-Local (Ics-Wall ($r.UNTIL -replace '^(\d{8})$', '${1}T235959')) $uz; if ($u2 -lt $until) { $until = $u2 } }
+                    $count = 0; if ($r['COUNT']) { $count = [int]$r['COUNT'] }   # not $r.COUNT: that is the hashtable's size
+                    $made = 0; $days = @(); if ($r.BYDAY) { foreach ($d in $r.BYDAY.Split(',')) { $c = $d -replace '^[+-]?\d+', ''; if ($map.ContainsKey($c)) { $days += $map[$c] } } }
+                    $m1 = $wall.Date.AddDays(1 - $wall.Day)
+                    # Without a COUNT nothing before today matters: skip straight to it
+                    $n = 0
+                    if (-not $count) {
+                        $gone = ($now - $wall).TotalDays - 2
+                        if ($gone -gt 0) { $n = [int][math]::Floor($gone / $(switch ($r.FREQ) { 'DAILY' { 1 } 'WEEKLY' { 7 } 'MONTHLY' { 31 } default { 366 } }) / $iv) }
+                    }
+                    for ($g = 0; $g -lt 3000; $g++, $n++) {
+                        $first = $null; $cands = @()
+                        switch ($r.FREQ) {
+                            'DAILY' { $first = $wall.AddDays($n * $iv); $cands = @($first | Where-Object { -not $days.Count -or $days -contains [int]$_.DayOfWeek }) }
+                            'WEEKLY' { $first = $wall.AddDays(7 * $n * $iv); $cands = @($first); if ($days.Count) { $ws = $(if ($r.WKST -eq 'SU') { 0 } else { 1 }); $first = $first.AddDays( - (([int]$first.DayOfWeek - $ws + 7) % 7)); $cands = @($days | ForEach-Object { $first.AddDays(($_ - $ws + 7) % 7) } | Sort-Object) } }
+                            'MONTHLY' { $first = $m1.AddMonths($n * $iv); $cands = Month-Days $first $r $wall $map }
+                            'YEARLY' { $first = $wall.AddYears($n * $iv); $cands = @($first) }
+                        }
+                        if (-not $first -or (Ics-Local $first $zone) -gt $until) { break }
+                        foreach ($c in $cands) { if ($c -ge $wall -and ($count -eq 0 -or $made -lt $count)) { $made++; $lt = Ics-Local $c $zone; if ($lt -le $until) { $times += $lt } } }
+                        if ($count -and $made -ge $count) { break }
+                    }
+                } else { $times = @(Ics-Local $wall $zone) }
+                foreach ($t in $times) {
+                    if ($t -gt $now -and $t -lt $horizon -and -not $ex.ContainsKey($t.ToString('s'))) { [void]$occ.Add([pscustomobject]@{ T = $t; Title = $title; Key = "$uid|$($t.ToString('s'))"; Override = [bool]$p['RECURRENCE-ID'] }) }
+                }
+            } catch { }
         }
         $next = @($occ | Where-Object { $_.Override -or -not $moved.ContainsKey($_.Key) } | Sort-Object T | Select-Object -First 2)
         $state.cal_line = ''; $state.cal_title = ''; $state.cal_kick = '0'
@@ -715,9 +792,12 @@ if ($CalendarUrl) {
 
 # ---------------------------------------------------------------- league table
 try {
-    $st = Get-Json "https://site.api.espn.com/apis/v2/sports/soccer/$League/standings"
+    $st = Get-Json $tableUrl
+    # Some leagues are split into groups (MLS: East and West): use the one with our team.
+    $group = @($st.children | Where-Object { @($_.standings.entries | ForEach-Object { [string]$_.team.id }) -contains [string]$TeamId })[0]
+    if (-not $group) { $state.m_table = ''; Write-Utf8 (Join-Path $DataDir 'table.txt') ("league=`r`n" + ((1..6 | ForEach-Object { "r$_=||||`r`n" }) -join '') + "us=0`r`n") }
     $rows = @()
-    foreach ($e in @($st.children[0].standings.entries)) {
+    foreach ($e in @($group.standings.entries | Where-Object { $_ })) {
         $rk = 0; $pt = 0; $gp = 0; $gd = '0'
         foreach ($s in $e.stats) {
             if ($s.name -eq 'rank') { $rk = [int]$s.value } elseif ($s.name -eq 'points') { $pt = [int]$s.value }
@@ -729,7 +809,7 @@ try {
     }
     $me = $rows | Where-Object { $_.Id -eq [string]$TeamId } | Select-Object -First 1
     if ($me -and $me.Rank -gt 0) {
-        $ord = switch ($me.Rank) { 1 { '1st' } 2 { '2nd' } 3 { '3rd' } default { "$($me.Rank)th" } }
+        $ord = "$($me.Rank)" + $(if ($me.Rank % 100 -in 11, 12, 13) { 'th' } else { switch ($me.Rank % 10) { 1 { 'st' } 2 { 'nd' } 3 { 'rd' } default { 'th' } } })
         if ($me.Rank -eq 1) { $other = $rows | Where-Object { $_.Rank -eq 2 } | Select-Object -First 1; $gap = $(if ($other) { '+' + ($me.Pts - $other.Pts) } else { '' }) }
         else { $other = $rows | Where-Object { $_.Rank -eq 1 } | Select-Object -First 1; $gap = $(if ($other) { '-' + ($other.Pts - $me.Pts) } else { '' }) }
         $state.m_table = $(if ($gap) { "$ord · $gap" } else { "$ord · $($me.Pts) pts" })

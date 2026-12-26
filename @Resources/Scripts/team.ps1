@@ -7,11 +7,6 @@ $ErrorActionPreference = 'Stop'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12 } catch {}
 $UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Gl1tchDash/2.0'
 
-# Windows PowerShell 5.1 decodes a reply without a charset as Latin-1 ("AtlÃ©tico"), so read the bytes as UTF-8.
-function Get-Json([string]$Url, [int]$Timeout = 20) {
-    $r = Invoke-WebRequest -Uri $Url -Headers @{ 'User-Agent' = $UA } -UseBasicParsing -TimeoutSec $Timeout
-    return ([Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()) | ConvertFrom-Json)
-}
 function Write-Result([int]$Ok, $T, [string]$Label) {
     if (-not $T) { $T = @{ id = ''; name = ''; abbr = ''; league = ''; c1 = @(0, 0, 0); c2 = @(0, 0, 0) } }
     $txt = "ok=$Ok`r`nid=$($T.id)`r`nname=$($T.name)`r`nabbr=$($T.abbr)`r`nleague=$($T.league)`r`n" +
@@ -47,8 +42,15 @@ $leagues = [ordered]@{
 }
 $best = $null; $bestScore = 0
 try {
-    foreach ($lg in $leagues.Keys) {
-        try { $res = Get-Json "https://site.api.espn.com/apis/site/v2/sports/soccer/$lg/teams" 10 } catch { continue }
+    # Five leagues are asked for at a time: a club from a smaller league took ten seconds one by one.
+    Add-Type -AssemblyName System.Net.Http
+    [Net.ServicePointManager]::DefaultConnectionLimit = 5
+    $http = New-Object Net.Http.HttpClient; $http.Timeout = [TimeSpan]::FromSeconds(12); [void]$http.DefaultRequestHeaders.TryAddWithoutValidation('User-Agent', $UA)
+    $keys = @($leagues.Keys); $get = @{}; $answered = $false
+    for ($li = 0; $li -lt $keys.Count; $li++) {
+        $lg = $keys[$li]
+        if ($li % 5 -eq 0) { foreach ($x in $keys[$li..([math]::Min($li + 4, $keys.Count - 1))]) { $get[$x] = $http.GetByteArrayAsync("https://site.api.espn.com/apis/site/v2/sports/soccer/$x/teams") } }
+        try { $res = [Text.Encoding]::UTF8.GetString($get[$lg].Result) | ConvertFrom-Json; $answered = $true } catch { if ($li -ge 4 -and -not $answered) { break }; continue }
         foreach ($t in @($res.sports[0].leagues[0].teams | ForEach-Object { $_.team })) {
             if (-not $t) { continue }
             $names = @($t.displayName, $t.shortDisplayName, $t.name, $t.location, $t.abbreviation) | Where-Object { $_ } | ForEach-Object { Plain ([string]$_) }
@@ -63,7 +65,8 @@ try {
         }
         if ($bestScore -eq 3) { break }
     }
-} catch { Write-Result 0 $null "Couldn't reach ESPN. Try again."; exit }
+} catch { $answered = $false }
+if (-not $best -and -not $answered) { Write-Result 0 $null "Couldn't reach ESPN. Try again."; exit }
 if (-not $best) { Write-Result 0 $null ("No club called " + [char]0x201C + ($q -replace '"', '') + [char]0x201D + " found"); exit }
 
 $t = $best.t
