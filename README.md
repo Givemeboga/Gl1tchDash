@@ -5,7 +5,7 @@ A little desktop widget for Windows I made when I was bored. It's built with [Ra
 It sits at the top of your screen as a tiny pill showing the time and weather. Click it and it pops open into a panel with your day at a glance. No account or API key needed.
 
 <p align="center">
-  <img src="docs/pill.png" alt="The closed pill" width="258"><br><br>
+  <img src="docs/open.webp" alt="The pill opens into the panel, then closes again" width="727"><br><br>
   <img src="docs/panel.png" alt="The open panel" width="683">
 </p>
 
@@ -64,7 +64,7 @@ There are also a few small surprises: the pill dozes off when you're away, snow 
 
 1. Install [Rainmeter](https://www.rainmeter.net).
 2. Download `Gl1tchDash_x.y.z.rmskin` from [Releases](https://github.com/Givemeboga/Gl1tchDash/releases) and double-click it, then click **Install**.
-3. Click the pill. The settings open the first time, so you can set your city, team and GitHub name. Later, they're behind the ⚙️ gear.
+3. Click the pill and answer three quick questions: your city, your football team and your GitHub name. Say **No thanks** to football or GitHub and that section stays hidden. You can change it all later with the ⚙️ gear.
 
 That's it. The widget tells you when a new version is out, and installing it keeps your settings and notes.
 

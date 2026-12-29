@@ -336,3 +336,17 @@ Left to do / not verified:
 - ask.ps1: an answer cut off in the middle of its JSON shows the text, not the JSON (`Json-Text`).
 - gamewatch.ps1 talks to the skin with `[GwPeek]::Send` (WM_COPYDATA) instead of starting Rainmeter.exe for every message (after Rainmeter closed, that could start it again). A new copy waits up to 6 s for the old one to end, so a restart can't leave the widget without one. When the skin's window changes it sends Hid/GameMode/media again.
 - CPU, closed, % of one core (32 threads here): 3.8 normal, 2.7 with the ticker stopped; stopping the updates of the 370 WebParser children saved 0.2, so they were left alone.
+
+## First run and What's new (2026-12-29, user picked "B One at a time" and "B The whole panel")
+
+- Both use the settings view: `SetTab` 6-8 = the three first-run questions, 9 = What's new. `MeasureApplyVis` state 5 shows only `SetT#SetTab#` (no tabs, no SetCommon). `MeasureSetupOpen` (from Open0) decides: 1 = SetupDone 0, 2 = `SeenNew` < `NewCard`.
+- Meters `MeterWiz*` / `MeterNew*` sit after the last settings meter. Buttons go through Arm-guarded `MeasureWizNext` / `MeasureWizNo`. No thanks writes `ShowFoot` / `ShowGh` 0. Done with the default name `octocat` (or a blank one) asks for a name.
+- An InputText box drops its text when you click elsewhere, so `OnDismissAction` sets `WizWarn`: Next stays once and the line says to press Enter.
+- **For a release with something new to show:** edit the `MeterNew*` texts and raise `NewCard` (Dash.ini) by 1. "Got it" writes `SeenNew` to Local.inc; finishing the first run writes it too.
+- Settings changes set `AgentMore 1` instead of running the agent: RunCommand ignores Run while it is busy, so a second change made during a refresh was lost. `MeasureAgentMore` starts it when the agent is free.
+- States 4 and 5 must reset the weather mood too: Open16 shows the whole Panel group, so opening straight into Settings showed every mood at once.
+- `restart.ps1` checks after 3 s that Rainmeter is open and tries again up to 3 times. Rainmeter can also close because its own updater asks "Install the update and restart Rainmeter" (seen 2026-12-29, 5.0.3): leave that choice to the user.
+- README animation `docs/open.webp` (transparent animated WebP, 727x647): screen frames of open and close over a plain backdrop, each masked to the shape's box. Restart the widget first and check that it is centred. A restart is needed afterwards to drop the example data.
+- **Position** (2026-12-29): Rainmeter 5 snaps a skin to any other skin within 10 px (hidden ones too, so our own line skin), also on moves made by bangs, and then keeps the snapped place: the widget drifted 7-18 px off centre. OnRefreshAction now runs `!SnapEdges 0`. "Keep on screen" does the same to a pill near an edge when the panel opens, so `MeasureHomeX/Y` (taken at Open0) and `MeasureGoHome` (CloseEnd) put it back, unless the open panel was dragged (`MeasureStayed`). Don't use Rainmeter.ini for this: positions are written there seconds late. While covered, Rainmeter doesn't resize the window, so measured widths are old then.
+- **Fade cover:** group `Ovl` = `MeterOvMask` + `MeterOvGlass` (glass picture) + `MeterOverlay` (tint at 2/3). A plain `BgRGB` cover made glass flash dark. Always show, hide and update the group, not one meter. Dozing keeps the plain dark cover.
+- In a recording, a few frames catch the window between its move and its resize (up to 40 px off): line them up on the shape's centre.

@@ -85,7 +85,9 @@ MsgGreet=1
 MsgNews=1
 MsgGh=1
 MsgSky=1
-; First run: 0 opens the settings with a welcome line the first time the panel opens; Done sets it to 1 in Local.inc
+; First run: 0 asks three questions the first time the panel opens; finishing sets it to 1 in Local.inc
 SetupDone=0
+; The last What's new panel you closed (0 = none)
+SeenNew=0
 ; The widget's version, for the update check (the installer build stamps the release's version here)
 WidgetVersion=1.1.0
